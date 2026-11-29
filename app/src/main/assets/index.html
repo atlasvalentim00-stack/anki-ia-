@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anki por Voz</title>
+<style>
+:root{--bg:#f6f5f1;--fg:#1d1d1b;--mut:#6b6a64;--card:#fff;--line:#dcdad2;--acc:#1f5eff;--ok:#1a7f4b;--bad:#c0392b;--mid:#b7791f}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eeede8;--mut:#9a988f;--card:#222220;--line:#3a3935;--acc:#6b95ff;--ok:#4cc38a;--bad:#ff7b6b;--mid:#e0b04a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:20px;margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.mut{color:var(--mut);font-size:14px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:12px;padding:12px 14px}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.big{width:100%;padding:20px;font-size:19px;margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:80px}
+select,input{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+.front{font-size:19px;white-space:pre-wrap}
+.say{white-space:pre-wrap;margin-top:6px}
+.tag{display:inline-block;font-weight:700;padding:2px 10px;border-radius:99px;border:1px solid currentColor;font-size:14px}
+.CERTO{color:var(--ok)}.PARCIAL{color:var(--mid)}.ERRADO{color:var(--bad)}
+.hide{display:none!important}
+.prog{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin:6px 0 10px}.prog>i{display:block;height:100%;background:var(--acc);width:0}
+.pulse{animation:pl 1.2s infinite}@keyframes pl{50%{opacity:.55}}
+</style>
+</head>
+<body>
+<main>
+<h1>🎧 Anki por Voz</h1>
+
+<section id="vHome">
+  <div class="card">
+    <div id="hConn" class="mut"></div>
+    <div id="hMsg" class="mut" style="white-space:pre-wrap;margin-top:6px"></div>
+    <button id="btnPerm" class="p hide" style="width:100%;margin-top:8px">Permitir AnkiDroid e microfone</button>
+    <div id="homeBody" class="hide">
+      <label>Deck</label>
+      <select id="deck"></select>
+      <label>Cards por sessão</label>
+      <input id="nSess" type="number" min="1" max="200" value="20">
+      <button id="btnStart" class="p big">▶ Começar por voz</button>
+      <button id="btnReload" style="width:100%">Atualizar decks</button>
+    </div>
+  </div>
+  <div class="card">
+    <b>IAs gratuitas (modo online)</b>
+    <p class="mut">Com internet, o app conversa com a primeira IA disponível e, se a cota acabar, passa para a próxima. Sem internet ou sem chaves, vira o Anki por áudio. Todas têm plano gratuito; as chaves ficam só neste aparelho.</p>
+    <div id="provBox"></div>
+    <button id="btnKey" style="width:100%;margin-top:8px">Salvar</button>
+    <div id="keyMsg" class="mut"></div>
+  </div>
+</section>
+
+<section id="vStudy" class="hide">
+  <div class="mut" id="sProg"></div>
+  <div class="prog"><i id="sBar"></i></div>
+  <div class="mut" id="sMode"></div>
+  <div class="card"><div class="front" id="sFront"></div></div>
+  <div class="card">
+    <div class="mut" id="sStatus"></div>
+    <div id="sLog"></div>
+  </div>
+  <button id="btnMain" class="p big">⏹ Terminei de falar</button>
+  <div class="row"><button id="bAns">Mostrar resposta</button></div>
+  <div id="gradeRow" class="row" style="margin-top:8px">
+    <button data-g="errei">Errei</button><button data-g="dificil">Difícil</button><button data-g="medio">Médio</button><button data-g="facil">Fácil</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bRep">Repetir</button><button id="bSkip">Pular</button><button id="bStop">Parar</button>
+  </div>
+  <label>Ou digite</label>
+  <div class="row"><input id="typed" type="text" placeholder="Digite e envie"><button id="bSend" style="flex:0 0 90px">Enviar</button></div>
+  <p class="mut">Por voz: "resposta", "repetir", "pular", "parar". Nota: "errei", "difícil", "médio" ou "fácil". Online, fale qualquer coisa para conversar com a IA.</p>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const A=window.Android;
+const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- utilidades ---------- */
+const norm=s=>(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
+const words=s=>norm(s).split(" ").filter(Boolean).length;
+function clean(html){
+  let t=String(html||"").replace(/<br\s*\/?>|<\/(div|p|li|tr)>/gi,"\n").replace(/\[sound:[^\]]*\]/g,"").replace(/\{\{c\d+::(.*?)(::.*?)?\}\}/g,"$1");
+  const d=new DOMParser().parseFromString(t,"text/html");
+  return (d.body.textContent||"").replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+}
+
+/* ---------- ponte nativa ---------- */
+const cbs={};let seq=0;
+window.__tts=id=>{const r=cbs["t"+id];if(r){delete cbs["t"+id];r()}};
+function say(text){return new Promise(res=>{const id=++seq;cbs["t"+id]=res;A.speak(String(text).slice(0,3500),id)})}
+let srRes=null,listening=false;
+window.__sr=(k,t)=>{
+  if(k==="partial"){setStatus("🗣 "+t,true);return}
+  listening=false;
+  if(k==="error"&&(t==="9"||t==="unavailable")&&S){S.noMic=true;setStatus(t==="9"?"Sem permissão de microfone. Permita nas configurações do app ou digite.":"Reconhecimento de voz indisponível. Digite.")}
+  if(srRes){const r=srRes;srRes=null;r(k==="final"?t:"")}
+};
+function listenOnce(){return new Promise(res=>{srRes=res;listening=true;A.listen()})}
+function cancelListen(){listening=false;try{A.cancelListening()}catch(e){}if(srRes){const r=srRes;srRes=null;r("")}}
+window.__http=(id,status,body)=>{const r=cbs["h"+id];if(r){delete cbs["h"+id];r({status,body})}};
+function post(url,headers,body){return new Promise(res=>{const id=++seq;cbs["h"+id]=res;A.post(id,url,JSON.stringify(headers),JSON.stringify(body));setTimeout(()=>{if(cbs["h"+id]){delete cbs["h"+id];res({status:-1,body:"timeout"})}},40000)})}
+
+/* ---------- IAs gratuitas em cadeia ---------- */
+const PROV=[
+ {id:"gemini1",name:"Gemini",key:"gemini",model:"gemini-2.5-flash",kind:"gemini"},
+ {id:"gemini2",name:"Gemini Lite",key:"gemini",model:"gemini-2.5-flash-lite",kind:"gemini"},
+ {id:"groq",name:"Groq",key:"groq",model:"llama-3.3-70b-versatile",kind:"oai",url:"https://api.groq.com/openai/v1/chat/completions"},
+ {id:"openrouter",name:"OpenRouter",key:"openrouter",model:"meta-llama/llama-3.3-70b-instruct:free",kind:"oai",url:"https://openrouter.ai/api/v1/chat/completions"},
+ {id:"mistral",name:"Mistral",key:"mistral",model:"mistral-small-latest",kind:"oai",url:"https://api.mistral.ai/v1/chat/completions"}
+];
+const KEYNAME={gemini:"Gemini (Google AI Studio)",groq:"Groq",openrouter:"OpenRouter",mistral:"Mistral"};
+const jget=k=>{try{return JSON.parse(LS(k)||"{}")}catch(e){return {}}};
+const keys=()=>jget("keys"),models=()=>jget("models");
+const modelOf=p=>(models()[p.id]||p.model);
+const cool={};
+const ready=p=>keys()[p.key]&&(cool[p.id]||0)<=Date.now();
+const aiAvailable=()=>{try{return A.online()&&PROV.some(ready)}catch(e){return false}};
+
+async function callProv(p,key,sys,msgs){
+  const model=modelOf(p);
+  let r;
+  if(p.kind==="gemini"){
+    r=await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {"content-type":"application/json","x-goog-api-key":key},
+      {systemInstruction:{parts:[{text:sys}]},contents:msgs.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.text}]})),generationConfig:{maxOutputTokens:1200,temperature:0.4}});
+  }else{
+    r=await post(p.url,{"content-type":"application/json","authorization":"Bearer "+key},
+      {model,messages:[{role:"system",content:sys}].concat(msgs.map(m=>({role:m.role,content:m.text}))),max_tokens:500,temperature:0.4});
+  }
+  if(r.status===200){
+    try{
+      const j=JSON.parse(r.body);
+      const t=p.kind==="gemini"?(j.candidates[0].content.parts||[]).map(x=>x.text||"").join(""):j.choices[0].message.content;
+      if(t&&t.trim())return {ok:true,text:t.trim()};
+    }catch(e){}
+    return {ok:false,cool:120000};
+  }
+  if(r.status===429)return {ok:false,cool:180000};              // cota/limite: tenta a próxima
+  if(r.status===400||r.status===401||r.status===403||r.status===404)return {ok:false,cool:6*3600000,bad:true}; // chave/modelo inválido
+  return {ok:false,cool:60000};                                  // 5xx, sem rede, timeout
+}
+async function aiReply(sys,msgs){
+  const k=keys();
+  for(const p of PROV){
+    if(!ready(p))continue;
+    let r;try{r=await callProv(p,k[p.key],sys,msgs)}catch(e){r={ok:false,cool:60000}}
+    if(r.ok)return {text:r.text,from:p.name};
+    cool[p.id]=Date.now()+r.cool;
+    if(r.bad&&S)S.warn=`${p.name}: chave ou modelo recusado. Confira nas configurações.`;
+    if(!A.online())return null;
+  }
+  return null;
+}
+function sysPrompt(c){
+  return `Você é a IA do Anki: tutor de estudo por voz para um estudante de concurso (Auditor Fiscal). Responda em português do Brasil, em até 4 frases curtas, para serem lidas em voz alta. Sem markdown, sem listas, sem emojis.\n\nCard atual\nFrente: ${c.front}\n${c.key?"Gabarito: "+c.key+"\n":""}Verso (resposta oficial; é a fonte da verdade, nunca a contradiga): ${c.back||"(vazio)"}\n\nRegras: se o aluno tentar responder, diga se está certo, parcial ou errado e explique com base no Verso. Se ele perguntar algo, responda usando o Verso e seu conhecimento, e avise quando não tiver certeza. Nunca invente o conteúdo do card. A transcrição de voz pode ter erros de reconhecimento. Quando fizer sentido, lembre que ele pode dizer a nota: errei, difícil, médio ou fácil.`;
+}
+
+/* ---------- comandos ---------- */
+function parseCmd(t){
+  const a=norm(t);
+  if(words(t)>6)return null;
+  if(/\b(parar|encerrar|sair|terminar)\b/.test(a))return "stop";
+  if(/\b(repetir|repete|de novo|outra vez|le de novo)\b/.test(a))return "rep";
+  if(/\b(pular|proxima|proximo|passar)\b/.test(a))return "skip";
+  if(/\b(resposta|gabarito|revelar|mostrar|responder)\b/.test(a))return "ans";
+  return null;
+}
+function parseGrade(t){
+  const a=norm(t);
+  if(words(t)>5)return null;
+  if(/\b(errei|errado|nao sei|esqueci|nao lembro)\b/.test(a))return "errei";
+  if(/\bdificil\b|\bdificeis\b|\bpesado\b/.test(a))return "dificil";
+  if(/\bfacil\b|\beasy\b|\btranquilo\b/.test(a))return "facil";
+  if(/\bmedio\b|\bmedia\b|\bnormal\b|\bbom\b|\bmais ou menos\b/.test(a))return "medio";
+  return null;
+}
+function easeOf(g,buttons){
+  if(buttons===3)return {facil:3,medio:2,dificil:1,errei:1}[g];
+  return {facil:4,medio:3,dificil:2,errei:1}[g];
+}
+
+/* ---------- sessão ---------- */
+let S=null,pendingResolve=null;
+function setStatus(t,pulse){$("sStatus").textContent=t;$("sStatus").classList.toggle("pulse",!!pulse)}
+function logMsg(who,t){const p=document.createElement("div");p.className="say";const b=document.createElement("b");b.textContent=who+": ";p.appendChild(b);p.appendChild(document.createTextNode(t));$("sLog").appendChild(p);if(p.scrollIntoView)p.scrollIntoView({block:"nearest"})}
+function waitTap(){return new Promise(r=>{pendingResolve=r})}
+function tapResolve(v){if(pendingResolve){const r=pendingResolve;pendingResolve=null;r(v)}else if(S&&v&&v.typed!==undefined)S.pre=v}
+async function hear(){
+  $("btnMain").textContent="⏹ Terminei de falar";setStatus("Ouvindo…",true);
+  const tp=waitTap();
+  const r=await Promise.race([listenOnce().then(t=>({text:t})),tp.then(v=>({tap:v}))]);
+  if(r.tap)cancelListen();
+  pendingResolve=null;
+  return r;
+}
+async function nextInput(){
+  if(S.pre){const v=S.pre;S.pre=null;return v.typed||""}
+  if(S.noMic){setStatus("Digite ou use os botões");const v=await waitTap();return (v&&v.typed)||""}
+  const r=await hear();
+  if(r.tap)return r.tap.typed||"";
+  if(!r.text)await sleep(400);
+  return r.text||"";
+}
+function setMode(off){S.off=off;$("sMode").textContent=off?"📴 Modo offline: leio o card, você pede a resposta e diz a nota":"🌐 Modo online: converse com a IA ou diga a nota"}
+async function runCard(c){
+  S.pre=null;S.warn="";const t0=Date.now();
+  const ansText=((c.key?c.key+". ":"")+c.back).trim()||"Este card não tem resposta.";
+  const q=c.key?`Julgue: ${c.front}. Certo ou errado?`:c.front;
+  $("sFront").textContent=c.front;$("sLog").innerHTML="";
+  $("sProg").textContent=`Card ${S.done+1} de ${S.max}`;$("sBar").style.width=(S.done/S.max*100)+"%";
+  setMode(!aiAvailable());
+  const hist=[];let revealed=false,empties=0;
+  setStatus("Lendo o card…",true);
+  await say(q);
+  while(!S.stop){
+    const t=await nextInput();
+    if(S.stop)return "stop";
+    if(!t){
+      empties++;
+      if(empties===2)await say("Diga resposta, ou a nota: fácil, médio ou difícil.");
+      if(empties>=4){setStatus("Pausado. Toque em Continuar.");$("btnMain").textContent="▶ Continuar";await waitTap();empties=0}
+      continue;
+    }
+    empties=0;logMsg("Você",t);
+    const g=parseGrade(t);
+    if(g){
+      const ok=A.answer(c.noteId,c.ord,easeOf(g,c.buttons),Date.now()-t0);
+      if(!ok){setStatus("Não consegui gravar no AnkiDroid. Verifique se a API está ativada.");await say("Não consegui gravar no Anki.");S.stop=true;return "stop"}
+      return "ok";
+    }
+    const cmd=parseCmd(t);
+    if(cmd==="stop"){S.stop=true;return "stop"}
+    if(cmd==="skip")return "skip";
+    if(cmd==="rep"){await say(revealed?ansText:q);continue}
+    if(cmd==="ans"){revealed=true;logMsg("Resposta",ansText);await say(ansText+" Qual a dificuldade?");continue}
+    if(S.off||!aiAvailable()){
+      if(!S.off)setMode(true);
+      await say("Estou offline. Diga resposta para ouvir a resposta, ou a nota.");continue;
+    }
+    hist.push({role:"user",text:t});
+    setStatus("Pensando…",true);
+    const r=await aiReply(sysPrompt(c),hist.slice(-8));
+    if(!r){
+      hist.pop();setMode(true);
+      await say("Não consegui falar com a IA agora. Modo offline: diga resposta para ouvir a resposta, ou a nota.");
+      continue;
+    }
+    hist.push({role:"assistant",text:r.text});revealed=true;
+    logMsg("IA ("+r.from+")",r.text);
+    await say(r.text);
+  }
+  return "stop";
+}
+async function session(){
+  const deckId=$("deck").value;
+  const n=Math.max(1,Math.min(200,+$("nSess").value||20));
+  LS("deck",deckId);LS("n",String(n));
+  S={stop:false,done:0,max:n,skip:new Set(),pre:null,off:true,noMic:false,warn:""};
+  $("vHome").classList.add("hide");$("vStudy").classList.remove("hide");
+  let reason="";
+  while(!S.stop&&S.done<S.max){
+    const raw=A.next(deckId,[...S.skip].join(","));
+    if(raw.startsWith("ERR")){reason="Erro: "+raw;break}
+    if(!raw){reason="Nenhum card para estudar agora neste deck.";break}
+    const c=JSON.parse(raw);
+    c.front=clean(c.front);c.key=clean(c.key);c.back=clean(c.back).split(/\n\s*Exemplo/i)[0].trim();
+    let r;
+    try{r=await runCard(c)}catch(e){reason="Erro: "+e;break}
+    if(r==="skip")S.skip.add(c.noteId+":"+c.ord);
+    else if(r==="ok")S.done++;
+  }
+  A.stopSpeaking();cancelListen();
+  const feitos=S.done,warn=S.warn;S=null;
+  $("vStudy").classList.add("hide");$("vHome").classList.remove("hide");
+  $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(warn?"\n"+warn:"");
+  loadDecks(true);
+  if(!reason)say("Sessão concluída. Bom estudo!");
+}
+
+/* ---------- botões ---------- */
+$("btnMain").addEventListener("click",()=>{if(!S)return;if(listening)A.stopListening();else tapResolve({cont:true})});
+const send=t=>{if(!S)return;cancelListen();A.stopSpeaking();tapResolve({typed:t})};
+document.querySelectorAll("#gradeRow button").forEach(b=>b.addEventListener("click",()=>send({errei:"errei",dificil:"difícil",medio:"médio",facil:"fácil"}[b.dataset.g])));
+$("bAns").addEventListener("click",()=>send("resposta"));
+$("bRep").addEventListener("click",()=>send("repetir"));
+$("bSkip").addEventListener("click",()=>send("pular"));
+$("bStop").addEventListener("click",()=>{if(!S)return;S.stop=true;send("parar")});
+function sendTyped(){const v=$("typed").value.trim();if(!v||!S)return;$("typed").value="";send(v)}
+$("bSend").addEventListener("click",sendTyped);
+$("typed").addEventListener("keydown",e=>{if(e.key==="Enter")sendTyped()});
+window.__back=()=>{if(S){S.stop=true;send("parar")}};
+
+/* ---------- configurações das IAs ---------- */
+function renderProv(){
+  const box=$("provBox");box.innerHTML="";
+  const k=keys(),m=models();
+  const done=new Set();
+  PROV.forEach(p=>{
+    if(!done.has(p.key)){
+      done.add(p.key);
+      const l=document.createElement("label");l.textContent="Chave "+KEYNAME[p.key];box.appendChild(l);
+      const i=document.createElement("input");i.type="password";i.autocomplete="off";i.dataset.key=p.key;i.value=k[p.key]||"";i.placeholder="cole a chave";box.appendChild(i);
+    }
+    const l2=document.createElement("label");l2.textContent="Modelo "+p.name+" (ordem de uso: "+(PROV.indexOf(p)+1)+")";box.appendChild(l2);
+    const i2=document.createElement("input");i2.type="text";i2.dataset.model=p.id;i2.value=m[p.id]||p.model;box.appendChild(i2);
+  });
+}
+$("btnKey").addEventListener("click",()=>{
+  const k={},m={};
+  document.querySelectorAll("#provBox input[data-key]").forEach(i=>{if(i.value.trim())k[i.dataset.key]=i.value.trim()});
+  document.querySelectorAll("#provBox input[data-model]").forEach(i=>{const p=PROV.find(x=>x.id===i.dataset.model);if(i.value.trim()&&i.value.trim()!==p.model)m[p.id]=i.value.trim()});
+  LS("keys",JSON.stringify(k));LS("models",JSON.stringify(m));
+  for(const id in cool)delete cool[id];
+  $("keyMsg").textContent=Object.keys(k).length?`${Object.keys(k).length} chave(s) salva(s) neste aparelho.`:"Nenhuma chave salva: o app funciona só no modo offline.";
+  conn();
+});
+function conn(){
+  let on=false;try{on=A.online()}catch(e){}
+  const n=PROV.filter(p=>keys()[p.key]).length;
+  $("hConn").textContent=(on?"🌐 Online":"📴 Offline")+" · "+(n?`${n} IA(s) configurada(s)`:"sem IA configurada (modo Anki por áudio)");
+}
+
+/* ---------- início ---------- */
+function loadDecks(keepMsg){
+  const raw=A.decks();
+  if(raw.startsWith("ERR")){
+    if(!keepMsg||!$("hMsg").textContent)$("hMsg").textContent="Não consegui acessar o AnkiDroid.\n1) Instale e abra o AnkiDroid uma vez.\n2) No AnkiDroid: Configurações → Avançado → Ativar API do AnkiDroid.\n3) Volte aqui e toque em Atualizar decks.\n("+raw.slice(0,120)+")";
+    $("homeBody").classList.remove("hide");$("deck").innerHTML="";
+    return;
+  }
+  const list=JSON.parse(raw);
+  const sel=$("deck");sel.innerHTML="";
+  for(const d of list){
+    let c=[];try{c=JSON.parse(d.counts)}catch(e){}
+    const o=document.createElement("option");o.value=d.id;
+    o.textContent=d.name+(c.length>=3?`  (aprend ${c[0]} · rev ${c[1]} · novos ${c[2]})`:"");
+    sel.appendChild(o);
+  }
+  const last=LS("deck");if(last&&list.some(d=>d.id===last))sel.value=last;
+  const n=LS("n");if(n)$("nSess").value=n;
+  $("homeBody").classList.remove("hide");
+  if(!keepMsg)$("hMsg").textContent=list.length?"Escolha o deck e comece.":"Nenhum deck encontrado.";
+}
+function init(){
+  conn();
+  if(!A.hasPerms()){
+    $("hMsg").textContent="Para funcionar, permita o acesso ao AnkiDroid e ao microfone.";
+    $("btnPerm").classList.remove("hide");$("homeBody").classList.add("hide");
+  }else{$("btnPerm").classList.add("hide");loadDecks(false)}
+}
+window.__perm=()=>init();
+$("btnPerm").addEventListener("click",()=>A.requestPerms());
+$("btnReload").addEventListener("click",()=>{conn();loadDecks(false)});
+$("btnStart").addEventListener("click",session);
+renderProv();
+init();
+})();
+</script>
+</body>
+</html>

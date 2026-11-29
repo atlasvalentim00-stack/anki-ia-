@@ -1,0 +1,330 @@
+package app.ankivoz;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Set;
+
+public class MainActivity extends Activity {
+    private static final String AUTH = "content://com.ichi2.anki.flashcards";
+    private static final String ANKI_PERM = "com.ichi2.anki.permission.READ_WRITE_DATABASE";
+
+    private WebView web;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private SpeechRecognizer sr;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        web = new WebView(this);
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        web.setWebViewClient(new WebViewClient());
+        web.addJavascriptInterface(new Bridge(), "Android");
+
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                tts.setLanguage(new Locale("pt", "BR"));
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) { }
+                    @Override public void onDone(String id) { js("__tts(" + id + ")"); }
+                    @Override public void onError(String id) { js("__tts(" + id + ")"); }
+                    @Override public void onStop(String id, boolean interrupted) { js("__tts(" + id + ")"); }
+                });
+                ttsReady = true;
+            }
+        });
+
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) { tts.stop(); tts.shutdown(); }
+        if (sr != null) { sr.destroy(); }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        js("window.__back&&window.__back()");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        js("__perm(" + hasAnki() + "," + hasMic() + ")");
+    }
+
+    private boolean hasAnki() {
+        return checkSelfPermission(ANKI_PERM) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean isOnline() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network n = cm.getActiveNetwork();
+            if (n == null) return false;
+            NetworkCapabilities c = cm.getNetworkCapabilities(n);
+            return c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean hasMic() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void js(final String code) {
+        runOnUiThread(() -> {
+            if (web != null) web.evaluateJavascript(code, null);
+        });
+    }
+
+    private static String read(InputStream is) throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+        return bo.toString("UTF-8");
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public boolean hasPerms() { return hasAnki() && hasMic(); }
+
+        @JavascriptInterface
+        public void requestPerms() {
+            runOnUiThread(() -> requestPermissions(new String[]{ANKI_PERM, Manifest.permission.RECORD_AUDIO}, 1));
+        }
+
+        @JavascriptInterface
+        public String decks() {
+            JSONArray arr = new JSONArray();
+            try (Cursor c = getContentResolver().query(Uri.parse(AUTH + "/decks"), null, null, null, null)) {
+                if (c == null) return "ERR:sem resposta do AnkiDroid";
+                int iId = c.getColumnIndexOrThrow("deck_id");
+                int iName = c.getColumnIndexOrThrow("deck_name");
+                int iCnt = c.getColumnIndex("deck_count");
+                while (c.moveToNext()) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", String.valueOf(c.getLong(iId)));
+                    o.put("name", c.getString(iName));
+                    o.put("counts", iCnt >= 0 ? c.getString(iCnt) : "[]");
+                    arr.put(o);
+                }
+            } catch (Exception e) {
+                return "ERR:" + e;
+            }
+            return arr.toString();
+        }
+
+        /** Próximo card a estudar no deck, ignorando os pulados ("noteId:ord,..."). "" se não há. */
+        @JavascriptInterface
+        public String next(String deckId, String skip) {
+            Set<String> skipped = new HashSet<>();
+            if (skip != null && !skip.isEmpty()) {
+                for (String x : skip.split(",")) skipped.add(x);
+            }
+            try {
+                long noteId = -1;
+                int ord = 0, buttons = 4;
+                try (Cursor c = getContentResolver().query(Uri.parse(AUTH + "/schedule"), null,
+                        "limit=?, deckID=?", new String[]{"30", deckId}, null)) {
+                    if (c == null) return "ERR:sem resposta do AnkiDroid";
+                    int iN = c.getColumnIndexOrThrow("note_id");
+                    int iO = c.getColumnIndexOrThrow("ord");
+                    int iB = c.getColumnIndex("button_count");
+                    while (c.moveToNext()) {
+                        long n = c.getLong(iN);
+                        int o = c.getInt(iO);
+                        if (skipped.contains(n + ":" + o)) continue;
+                        noteId = n;
+                        ord = o;
+                        buttons = iB >= 0 ? c.getInt(iB) : 4;
+                        break;
+                    }
+                }
+                if (noteId < 0) return "";
+
+                String flds = "";
+                long mid = -1;
+                try (Cursor c = getContentResolver().query(Uri.parse(AUTH + "/notes/" + noteId), null, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        flds = c.getString(c.getColumnIndexOrThrow("flds"));
+                        mid = c.getLong(c.getColumnIndexOrThrow("mid"));
+                    }
+                }
+                String[] values = flds.split("\u001f", -1);
+                String[] names = new String[0];
+                try (Cursor c = getContentResolver().query(Uri.parse(AUTH + "/models/" + mid), null, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        int iF = c.getColumnIndex("field_names");
+                        if (iF >= 0) names = c.getString(iF).split("\u001f", -1);
+                    }
+                }
+                String front = "", key = "", back = "";
+                boolean fF = false, fB = false;
+                for (int i = 0; i < values.length; i++) {
+                    String nm = i < names.length ? names[i].trim().toLowerCase(Locale.ROOT) : "";
+                    if (nm.equals("frente") || nm.equals("front")) { front = values[i]; fF = true; }
+                    else if (nm.equals("verso") || nm.equals("back")) { back = values[i]; fB = true; }
+                    else if (nm.equals("tipo") || nm.equals("gabarito")) { key = values[i]; }
+                }
+                if (!fF && values.length > 0) front = values[0];
+                if (!fB && values.length > 1) back = values[values.length - 1];
+
+                JSONObject o = new JSONObject();
+                o.put("noteId", String.valueOf(noteId));
+                o.put("ord", ord);
+                o.put("buttons", buttons);
+                o.put("front", front);
+                o.put("key", key);
+                o.put("back", back);
+                return o.toString();
+            } catch (Exception e) {
+                return "ERR:" + e;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean answer(String noteId, int ord, int ease, long timeMs) {
+            try {
+                ContentValues v = new ContentValues();
+                v.put("note_id", Long.parseLong(noteId));
+                v.put("ord", ord);
+                v.put("answer_ease", ease);
+                v.put("time_taken", timeMs);
+                return getContentResolver().update(Uri.parse(AUTH + "/schedule"), v, null, null) > 0;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void speak(final String text, final int id) {
+            if (!ttsReady) { js("__tts(" + id + ")"); return; }
+            runOnUiThread(() -> tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)));
+        }
+
+        @JavascriptInterface
+        public void stopSpeaking() {
+            runOnUiThread(() -> { if (tts != null) tts.stop(); });
+        }
+
+        @JavascriptInterface
+        public void listen() {
+            runOnUiThread(() -> {
+                if (!hasMic()) { js("__sr('error','9')"); return; }
+                if (!SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) { js("__sr('error','unavailable')"); return; }
+                if (sr != null) sr.destroy();
+                sr = SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
+                sr.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle p) { }
+                    @Override public void onBeginningOfSpeech() { }
+                    @Override public void onRmsChanged(float v) { }
+                    @Override public void onBufferReceived(byte[] b) { }
+                    @Override public void onEndOfSpeech() { }
+                    @Override public void onEvent(int t, Bundle b) { }
+                    @Override public void onError(int e) { js("__sr('error','" + e + "')"); }
+                    @Override public void onPartialResults(Bundle b) {
+                        ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (l != null && !l.isEmpty()) js("__sr('partial'," + JSONObject.quote(l.get(0)) + ")");
+                    }
+                    @Override public void onResults(Bundle b) {
+                        ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        String t = (l != null && !l.isEmpty()) ? l.get(0) : "";
+                        js("__sr('final'," + JSONObject.quote(t) + ")");
+                    }
+                });
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+                i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
+                if (!isOnline()) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+                sr.startListening(i);
+            });
+        }
+
+        @JavascriptInterface
+        public void stopListening() {
+            runOnUiThread(() -> { if (sr != null) sr.stopListening(); });
+        }
+
+        @JavascriptInterface
+        public void cancelListening() {
+            runOnUiThread(() -> { if (sr != null) sr.cancel(); });
+        }
+
+        @JavascriptInterface
+        public boolean online() { return isOnline(); }
+
+        /** POST genérico para as APIs de IA. Responde via __http(id, status, corpo). */
+        @JavascriptInterface
+        public void post(final int id, final String url, final String headersJson, final String body) {
+            new Thread(() -> {
+                try {
+                    HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+                    h.setRequestMethod("POST");
+                    h.setConnectTimeout(12000);
+                    h.setReadTimeout(30000);
+                    JSONObject hd = new JSONObject(headersJson);
+                    Iterator<String> it = hd.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        h.setRequestProperty(k, hd.getString(k));
+                    }
+                    h.setDoOutput(true);
+                    try (OutputStream o = h.getOutputStream()) { o.write(body.getBytes("UTF-8")); }
+                    int code = h.getResponseCode();
+                    InputStream is = code < 400 ? h.getInputStream() : h.getErrorStream();
+                    String resp = is == null ? "" : read(is);
+                    js("__http(" + id + "," + code + "," + JSONObject.quote(resp) + ")");
+                } catch (Exception e) {
+                    js("__http(" + id + ",-1," + JSONObject.quote(String.valueOf(e)) + ")");
+                }
+            }).start();
+        }
+    }
+}
