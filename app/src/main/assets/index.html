@@ -220,7 +220,7 @@ function parseCmd(t){
   if(words(t)>6)return null;
   if(/\b(encerrar|sair|terminar|fim)\b/.test(a))return "stop";
   if(/\b(pare|parar|pausa|pausar|pausado|espera|aguarda|aguarde)\b/.test(a))return "pause";
-  if(/\b(repetir|repete|de novo|outra vez|le de novo)\b/.test(a))return "rep";
+  if(/\b(repetir|repete|repita|reler|de novo|outra vez|mais uma vez)\b/.test(a))return "rep";
   if(/\b(pular|proxima|proximo|passar)\b/.test(a))return "skip";
   if(isReveal(t))return "ans";
   return null;
@@ -302,7 +302,7 @@ async function runCard(c){
     if(cmd==="stop"){S.stop=true;return "stop"}
     if(cmd==="skip")return "skip";
     if(cmd==="pause"){await doPause();if(S.stop)return "stop";await say(revealed?"Como foi: errei, difícil, médio ou fácil?":q);continue}
-    if(cmd==="rep"){await say(revealed?ansText:q);continue}
+    if(cmd==="rep"){const n=norm(t);await say(/\b(pergunta|questao|card|enunciado)\b/.test(n)?q:/\b(resposta|gabarito)\b/.test(n)?ansText:(revealed?ansText:q));continue}
     if(cmd==="ans"){revealed=true;logMsg("Resposta",ansText);await say(ansText+" Como foi: errei, difícil, médio ou fácil?");continue}
     if(S.off||!aiAvailable()){
       if(!S.off)setMode(true);
