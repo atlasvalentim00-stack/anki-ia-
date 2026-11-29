@@ -173,13 +173,13 @@ function parseCmd(t){
   if(/\b(parar|encerrar|sair|terminar)\b/.test(a))return "stop";
   if(/\b(repetir|repete|de novo|outra vez|le de novo)\b/.test(a))return "rep";
   if(/\b(pular|proxima|proximo|passar)\b/.test(a))return "skip";
-  if(/\b(resposta|gabarito|revelar|mostrar|responder)\b/.test(a))return "ans";
+  if(/\b(resposta|gabarito|revelar|mostrar|responder|nao sei|esqueci|nao lembro)\b/.test(a))return "ans";
   return null;
 }
 function parseGrade(t){
   const a=norm(t);
   if(words(t)>5)return null;
-  if(/\b(errei|errado|nao sei|esqueci|nao lembro)\b/.test(a))return "errei";
+  if(/\b(errei)\b/.test(a))return "errei";
   if(/\bdificil\b|\bdificeis\b|\bpesado\b/.test(a))return "dificil";
   if(/\bfacil\b|\beasy\b|\btranquilo\b/.test(a))return "facil";
   if(/\bmedio\b|\bmedia\b|\bnormal\b|\bbom\b|\bmais ou menos\b/.test(a))return "medio";
@@ -246,7 +246,7 @@ async function runCard(c){
     if(cmd==="ans"){revealed=true;logMsg("Resposta",ansText);await say(ansText+" Qual a dificuldade?");continue}
     if(S.off||!aiAvailable()){
       if(!S.off)setMode(true);
-      await say("Estou offline. Diga resposta para ouvir a resposta, ou a nota.");continue;
+      await say("Diga resposta para ouvir a resposta, ou a nota.");continue;
     }
     hist.push({role:"user",text:t});
     setStatus("Pensando…",true);
