@@ -91,6 +91,11 @@ details summary::-webkit-details-marker{display:none}
   <details class="card glass">
     <summary>⚙️ IAs gratuitas</summary>
     <p class="mut">Com internet, o app conversa com a primeira IA disponível e, se a cota acabar, passa para a próxima. Sem internet ou sem chaves, vira o Anki por áudio. As chaves ficam só neste aparelho.</p>
+    <label>Início</label>
+    <select id="autoSel"><option value="1">Começar sozinho ao abrir o app</option><option value="0">Esperar eu tocar em Começar</option></select>
+    <label>Voz do app</label>
+    <select id="voiceSel"></select>
+    <button id="btnVoice" class="btn">🔊 Testar voz</button>
     <div id="provBox"></div>
     <button id="btnKey" class="btn">Salvar</button>
     <div id="keyMsg" class="mut" style="margin-top:8px"></div>
@@ -104,7 +109,7 @@ details summary::-webkit-details-marker{display:none}
   <div class="status" id="sStatus"></div>
   <div class="dock">
     <div class="chips">
-      <button id="bAns" class="chip">💡 Resposta</button><button id="bRep" class="chip">↺ Repetir</button><button id="bSkip" class="chip">⏭ Pular</button><button id="bStop" class="chip danger">■ Parar</button>
+      <button id="bAns" class="chip">💡 Resposta</button><button id="bRep" class="chip">↺ Repetir</button><button id="bSkip" class="chip">⏭ Pular</button><button id="bStop" class="chip">⏸ Pausar</button>
     </div>
     <button id="btnMain" class="mic"><span class="orb idle" id="orb"><i></i><i></i><i></i></span><span id="mainLbl">Toque para falar</span></button>
     <div id="gradeRow" class="grades">
@@ -201,17 +206,23 @@ async function aiReply(sys,msgs){
   return null;
 }
 function sysPrompt(c){
-  return `Você é a IA do Anki: tutor de estudo por voz para um estudante de concurso (Auditor Fiscal). Responda em português do Brasil, em até 4 frases curtas, para serem lidas em voz alta. Sem markdown, sem listas, sem emojis.\n\nCard atual\nFrente: ${c.front}\n${c.key?"Gabarito: "+c.key+"\n":""}Verso (resposta oficial; é a fonte da verdade, nunca a contradiga): ${c.back||"(vazio)"}\n\nRegras: se o aluno tentar responder, diga se está certo, parcial ou errado e explique com base no Verso. Se ele perguntar algo, responda usando o Verso e seu conhecimento, e avise quando não tiver certeza. Nunca invente o conteúdo do card. A transcrição de voz pode ter erros de reconhecimento. Quando fizer sentido, lembre que ele pode dizer a nota: errei, difícil, médio ou fácil.`;
+  return `Você é a IA do Anki: tutor de estudo por voz para um estudante de concurso (Auditor Fiscal). Responda em português do Brasil, em até 4 frases curtas, para serem lidas em voz alta. Use um tom amigável, caloroso e encorajador, como um colega de estudo. Sem markdown, sem listas, sem emojis.\n\nCard atual\nFrente: ${c.front}\n${c.key?"Gabarito: "+c.key+"\n":""}Verso (resposta oficial; é a fonte da verdade, nunca a contradiga): ${c.back||"(vazio)"}\n\nRegras: se o aluno tentar responder, diga se está certo, parcial ou errado e explique com base no Verso. Se ele perguntar algo, responda usando o Verso e seu conhecimento, e avise quando não tiver certeza. Nunca invente o conteúdo do card. A transcrição de voz pode ter erros de reconhecimento. Quando fizer sentido, lembre que ele pode dizer a nota: errei, difícil, médio ou fácil.`;
 }
 
 /* ---------- comandos ---------- */
+function isReveal(t){
+  const a=norm(t);if(!a||words(t)>5)return false;
+  if(/^(h+m+|hum+|hm+|um+|uhum|aham|ahn|han|ham|ha|hã|ne|ta|tá|vai|fala|manda|ja|pronto|pronta|bora|vamos|certo ja)$/.test(a))return true;
+  return /\b(pode|resposta|gabarito|revelar|mostrar|responder|nao sei|esqueci|nao lembro|ja sei|manda ver|pode ler|pode falar)\b/.test(a);
+}
 function parseCmd(t){
   const a=norm(t);
   if(words(t)>6)return null;
-  if(/\b(parar|encerrar|sair|terminar)\b/.test(a))return "stop";
+  if(/\b(encerrar|sair|terminar|fim)\b/.test(a))return "stop";
+  if(/\b(pare|parar|pausa|pausar|pausado|espera|aguarda|aguarde)\b/.test(a))return "pause";
   if(/\b(repetir|repete|de novo|outra vez|le de novo)\b/.test(a))return "rep";
   if(/\b(pular|proxima|proximo|passar)\b/.test(a))return "skip";
-  if(/\b(resposta|gabarito|revelar|mostrar|responder|nao sei|esqueci|nao lembro)\b/.test(a))return "ans";
+  if(isReveal(t))return "ans";
   return null;
 }
 function parseGrade(t){
@@ -235,7 +246,7 @@ function logMsg(who,t){const p=document.createElement("div");p.className="b "+(w
 function waitTap(){return new Promise(r=>{pendingResolve=r})}
 function tapResolve(v){if(pendingResolve){const r=pendingResolve;pendingResolve=null;r(v)}else if(S&&v&&v.typed!==undefined)S.pre=v}
 async function hear(){
-  $("mainLbl").textContent="Ouvindo… toque ao terminar";setOrb("listen");setStatus("",false);
+  $("mainLbl").textContent="Ouvindo… diga pode, a nota ou fale com a IA";setOrb("listen");setStatus("",false);
   const tp=waitTap();
   const r=await Promise.race([listenOnce().then(t=>({text:t})),tp.then(v=>({tap:v}))]);
   if(r.tap)cancelListen();
@@ -249,6 +260,18 @@ async function nextInput(){
   if(r.tap)return r.tap.typed||"";
   if(!r.text)await sleep(400);
   return r.text||"";
+}
+async function doPause(){
+  setOrb("idle");setStatus("⏸ Pausado. Diga continuar.",false);$("mainLbl").textContent="Pausado. Diga continuar";
+  await say("Pausado. Diga continuar quando quiser.");
+  while(!S.stop){
+    const t=await nextInput();if(!t)continue;
+    const a=norm(t);
+    if(/\b(continuar|continua|retomar|voltar|vamos|bora|segue|seguir|volta)\b/.test(a))break;
+    if(/\b(encerrar|sair|terminar|fim)\b/.test(a))S.stop=true;
+  }
+  setStatus("",false);
+  if(!S.stop)await say("Continuando.");
 }
 function setMode(off){S.off=off;$("sMode").textContent=off?"📴 Offline · Anki por áudio":"🌐 Online · IA ativa"}
 async function runCard(c){
@@ -265,33 +288,32 @@ async function runCard(c){
     const t=await nextInput();
     if(S.stop)return "stop";
     if(!t){
-      empties++;
-      if(empties===2)await say("Diga resposta, ou a nota: fácil, médio ou difícil.");
-      if(empties>=4){setStatus("Pausado. Toque em Continuar.");$("mainLbl").textContent="Toque para continuar";await waitTap();empties=0}
-      continue;
+      empties++;continue;
     }
     empties=0;logMsg("Você",t);
     const g=parseGrade(t);
     if(g){
       const ok=A.answer(c.noteId,c.ord,easeOf(g,c.buttons),Date.now()-t0);
       if(!ok){setStatus("Não consegui gravar no AnkiDroid. Verifique se a API está ativada.");await say("Não consegui gravar no Anki.");S.stop=true;return "stop"}
+      await say("Anotado: "+({errei:"errei",dificil:"difícil",medio:"médio",facil:"fácil"}[g])+".");
       return "ok";
     }
     const cmd=parseCmd(t);
     if(cmd==="stop"){S.stop=true;return "stop"}
     if(cmd==="skip")return "skip";
+    if(cmd==="pause"){await doPause();if(S.stop)return "stop";await say(revealed?"Como foi: errei, difícil, médio ou fácil?":q);continue}
     if(cmd==="rep"){await say(revealed?ansText:q);continue}
-    if(cmd==="ans"){revealed=true;logMsg("Resposta",ansText);await say(ansText+" Qual a dificuldade?");continue}
+    if(cmd==="ans"){revealed=true;logMsg("Resposta",ansText);await say(ansText+" Como foi: errei, difícil, médio ou fácil?");continue}
     if(S.off||!aiAvailable()){
       if(!S.off)setMode(true);
-      await say("Diga resposta para ouvir a resposta, ou a nota.");continue;
+      await say("Quando quiser, diga pode, e eu leio a resposta.");continue;
     }
     hist.push({role:"user",text:t});
     setStatus("Pensando…",true);setOrb("think");
     const r=await aiReply(sysPrompt(c),hist.slice(-8));
     if(!r){
       hist.pop();setMode(true);
-      await say("Não consegui falar com a IA agora. Modo offline: diga resposta para ouvir a resposta, ou a nota.");
+      await say("Não consegui falar com a IA agora, mas sigo com você no modo offline. Diga pode que eu leio a resposta.");
       continue;
     }
     hist.push({role:"assistant",text:r.text});revealed=true;
@@ -300,13 +322,14 @@ async function runCard(c){
   }
   return "stop";
 }
-async function session(){
+async function session(auto){
   const deckId=$("deck").value;
   const n=Math.max(1,Math.min(200,+$("nSess").value||20));
   LS("deck",deckId);LS("n",String(n));
   S={stop:false,done:0,max:n,skip:new Set(),pre:null,off:true,noMic:false,warn:""};
   $("vHome").classList.add("hide");$("vStudy").classList.remove("hide");
   let reason="";
+  if(auto){setOrb("speak");await say("Oi! Vamos estudar. Começando agora.")}
   while(!S.stop&&S.done<S.max){
     const raw=A.next(deckId,[...S.skip].join(","));
     if(raw.startsWith("ERR")){reason="Erro: "+raw;break}
@@ -323,7 +346,7 @@ async function session(){
   $("vStudy").classList.add("hide");$("vHome").classList.remove("hide");
   $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(warn?"\n"+warn:"");
   loadDecks(true);
-  if(!reason)say("Sessão concluída. Bom estudo!");
+  if(!reason)say("Sessão concluída! Parabéns, bom estudo!");
 }
 
 /* ---------- botões ---------- */
@@ -333,11 +356,11 @@ document.querySelectorAll("#gradeRow button").forEach(b=>b.addEventListener("cli
 $("bAns").addEventListener("click",()=>send("resposta"));
 $("bRep").addEventListener("click",()=>send("repetir"));
 $("bSkip").addEventListener("click",()=>send("pular"));
-$("bStop").addEventListener("click",()=>{if(!S)return;S.stop=true;send("parar")});
+$("bStop").addEventListener("click",()=>send("pare"));
 function sendTyped(){const v=$("typed").value.trim();if(!v||!S)return;$("typed").value="";send(v)}
 $("bSend").addEventListener("click",sendTyped);
 $("typed").addEventListener("keydown",e=>{if(e.key==="Enter")sendTyped()});
-window.__back=()=>{if(S){S.stop=true;send("parar")}};
+window.__back=()=>{if(S){S.stop=true;send("encerrar")}};
 
 /* ---------- configurações das IAs ---------- */
 function renderProv(){
@@ -395,13 +418,28 @@ function init(){
   if(!A.hasPerms()){
     $("hMsg").textContent="Para funcionar, permita o acesso ao AnkiDroid e ao microfone.";
     $("btnPerm").classList.remove("hide");$("homeBody").classList.add("hide");
-  }else{$("btnPerm").classList.add("hide");loadDecks(false)}
+  }else{
+    $("btnPerm").classList.add("hide");loadDecks(false);
+    const d=LS("deck");
+    if(!S&&d&&LS("auto")!=="0"&&[...$("deck").options].some(o=>o.value===d)){$("deck").value=d;setTimeout(()=>{if(!S)session(true)},1200)}
+  }
 }
 window.__perm=()=>init();
 $("btnPerm").addEventListener("click",()=>A.requestPerms());
 $("btnReload").addEventListener("click",()=>{conn();loadDecks(false)});
 $("btnStart").addEventListener("click",session);
+function loadVoices(){
+  let list=[];try{list=JSON.parse(A.voices())}catch(e){}
+  const sel=$("voiceSel");sel.innerHTML="";
+  if(!list.length){sel.innerHTML='<option value="">Padrão do aparelho</option>';return}
+  list.forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.label+(v.selected?" ✓":"");if(v.selected)o.selected=true;sel.appendChild(o)});
+}
+$("voiceSel").addEventListener("change",()=>{A.setVoice($("voiceSel").value);A.speak("Oi! Essa é a minha voz. Vamos estudar?",++seq)});
+$("btnVoice").addEventListener("click",()=>A.speak("Oi! Eu sou a sua IA do Anki. Vamos estudar juntos?",++seq));
+$("autoSel").value=LS("auto")==="0"?"0":"1";
+$("autoSel").addEventListener("change",()=>LS("auto",$("autoSel").value));
 renderProv();
+loadVoices();
 init();
 })();
 </script>

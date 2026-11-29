@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.ConnectivityManager;
@@ -17,6 +18,7 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
@@ -45,11 +47,13 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private SpeechRecognizer sr;
+    private SharedPreferences prefs;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        prefs = getSharedPreferences("ankivoz", Context.MODE_PRIVATE);
 
         web = new WebView(this);
         setContentView(web);
@@ -62,6 +66,7 @@ public class MainActivity extends Activity {
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(new Locale("pt", "BR"));
+                applyVoice();
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String id) { }
                     @Override public void onDone(String id) { js("__tts(" + id + ")"); }
@@ -94,6 +99,33 @@ public class MainActivity extends Activity {
 
     private boolean hasAnki() {
         return checkSelfPermission(ANKI_PERM) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private java.util.List<Voice> ptVoices() {
+        java.util.List<Voice> out = new ArrayList<>();
+        try {
+            Set<Voice> all = tts.getVoices();
+            if (all != null) {
+                for (Voice v : all) {
+                    if ("por".equals(v.getLocale().getISO3Language()) && "BR".equals(v.getLocale().getCountry())) out.add(v);
+                }
+            }
+        } catch (Exception e) { }
+        java.util.Collections.sort(out, (a, b) -> b.getQuality() - a.getQuality());
+        return out;
+    }
+
+    private void applyVoice() {
+        try {
+            String saved = prefs.getString("voice", "");
+            Voice pick = null;
+            java.util.List<Voice> l = ptVoices();
+            for (Voice v : l) if (v.getName().equals(saved)) pick = v;
+            if (pick == null && !l.isEmpty()) pick = l.get(0);
+            if (pick != null) tts.setVoice(pick);
+            tts.setSpeechRate(1.0f);
+            tts.setPitch(1.05f);
+        } catch (Exception e) { }
     }
 
     private boolean isOnline() {
@@ -295,6 +327,31 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void cancelListening() {
             runOnUiThread(() -> { if (sr != null) sr.cancel(); });
+        }
+
+        @JavascriptInterface
+        public String voices() {
+            JSONArray arr = new JSONArray();
+            try {
+                String saved = prefs.getString("voice", "");
+                String cur = tts.getVoice() == null ? "" : tts.getVoice().getName();
+                int i = 0;
+                for (Voice v : ptVoices()) {
+                    i++;
+                    JSONObject o = new JSONObject();
+                    o.put("name", v.getName());
+                    o.put("label", "Voz " + i + " (português do Brasil" + (v.isNetworkConnectionRequired() ? ", online" : ", offline") + ")");
+                    o.put("selected", v.getName().equals(saved.isEmpty() ? cur : saved));
+                    arr.put(o);
+                }
+            } catch (Exception e) { }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public void setVoice(final String name) {
+            prefs.edit().putString("voice", name == null ? "" : name).apply();
+            runOnUiThread(() -> applyVoice());
         }
 
         @JavascriptInterface
