@@ -224,10 +224,13 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
     <div id="provBox"></div>
     <button id="btnKey" class="btn">Salvar</button>
     <div id="keyMsg" class="mut" style="margin-top:8px"></div></div>
-  <label>Voz</label>
+  <label>Motor de voz</label>
+    <select id="engineSel"></select>
+    <button id="btnTtsSet" class="btn">⚙️ Abrir configurações de voz do Android</button>
+    <label>Voz</label>
     <select id="voiceSel"></select>
     <button id="btnVoice" class="btn">🔊 Testar voz</button>
-    <p class="mut">Para uma voz melhor: Configurações do Android → Idioma → Saída de texto para voz → Google → Instalar dados de voz → Português (Brasil). Depois escolha a voz aqui.</p>
+    <p class="mut">Para uma voz humana 100% offline, instale um motor de voz neural e baixe a voz em português (Brasil): SherpaTTS (F-Droid) ou VoxSherpa TTS (Google Play). Depois escolha o motor aqui e toque em Testar voz.</p>
   </details>
 </section>
 
@@ -758,6 +761,12 @@ window.__perm=()=>init();
 $("btnPerm").addEventListener("click",()=>A.requestPerms());
 $("btnReload").addEventListener("click",()=>{conn();loadDecks(false)});
 $("btnStart").addEventListener("click",session);
+function loadEngines(){
+  let list=[];try{list=JSON.parse(A.engines())}catch(e){}
+  const sel=$("engineSel");sel.innerHTML="";
+  list.forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.label;if(v.selected)o.selected=true;sel.appendChild(o)});
+}
+window.__ttsReload=()=>{try{loadVoices();loadEngines()}catch(e){}};
 function loadVoices(){
   let list=[];try{list=JSON.parse(A.voices())}catch(e){}
   const sel=$("voiceSel");sel.innerHTML="";
@@ -765,6 +774,8 @@ function loadVoices(){
   list.forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.label+(v.selected?" ✓":"");if(v.selected)o.selected=true;sel.appendChild(o)});
 }
 $("voiceSel").addEventListener("change",()=>{A.setVoice($("voiceSel").value);A.speak("Oi! Essa é a minha voz. Vamos estudar?",++seq)});
+$("engineSel").addEventListener("change",()=>A.setEngine($("engineSel").value));
+$("btnTtsSet").addEventListener("click",()=>A.openTtsSettings());
 $("btnVoice").addEventListener("click",()=>speakNow("Oi! Eu sou a sua IA do Anki. Vamos estudar juntos?",++seq));
 $("autoSel").value=LS("auto")==="0"?"0":"1";
 $("autoSel").addEventListener("change",()=>LS("auto",$("autoSel").value));
@@ -776,7 +787,7 @@ VOICES.forEach(v=>{const o=document.createElement("option");o.value=v;o.textCont
 $("gvoiceSel").value=LS("gvoice2")||"Charon";
 $("gvoiceSel").addEventListener("change",()=>{LS("gvoice2",$("gvoiceSel").value);speakNow("Sistemas online. Esta é a minha voz. Vamos estudar?",++seq)});
 renderProv();
-loadVoices();
+loadVoices();loadEngines();
 init();
 })();
 </script>

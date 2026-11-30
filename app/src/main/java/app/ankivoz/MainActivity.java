@@ -74,8 +74,17 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Bridge(), "Android");
 
-        tts = new TextToSpeech(this, status -> {
-            if (status == TextToSpeech.SUCCESS) {
+        initTts();
+
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void initTts() {
+        ttsReady = false;
+        TextToSpeech old = tts;
+        String eng = prefs.getString("engine", "");
+        TextToSpeech.OnInitListener l = status -> {
+            if (status == TextToSpeech.SUCCESS && tts != null) {
                 tts.setLanguage(new Locale("pt", "BR"));
                 applyVoice();
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -85,10 +94,11 @@ public class MainActivity extends Activity {
                     @Override public void onStop(String id, boolean interrupted) { js("__tts(" + id + ")"); }
                 });
                 ttsReady = true;
+                js("window.__ttsReload&&window.__ttsReload()");
             }
-        });
-
-        web.loadUrl("file:///android_asset/index.html");
+        };
+        tts = eng.isEmpty() ? new TextToSpeech(this, l) : new TextToSpeech(this, l, eng);
+        if (old != null) { try { old.shutdown(); } catch (Exception e) { } }
     }
 
     @Override
@@ -649,6 +659,42 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception e) { }
             return arr.toString();
+        }
+
+        @JavascriptInterface
+        public String engines() {
+            JSONArray arr = new JSONArray();
+            try {
+                String cur = prefs.getString("engine", "");
+                if (cur.isEmpty() && tts != null) cur = tts.getDefaultEngine();
+                for (TextToSpeech.EngineInfo e : tts.getEngines()) {
+                    JSONObject o = new JSONObject();
+                    o.put("name", e.name);
+                    o.put("label", e.label);
+                    o.put("selected", e.name.equals(cur));
+                    arr.put(o);
+                }
+            } catch (Exception e) { }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public void setEngine(final String pkg) {
+            prefs.edit().putString("engine", pkg == null ? "" : pkg).putString("voice", "").apply();
+            runOnUiThread(() -> initTts());
+        }
+
+        @JavascriptInterface
+        public void openTtsSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent("com.android.settings.TTS_SETTINGS");
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception e) {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception x) { }
+                }
+            });
         }
 
         @JavascriptInterface
