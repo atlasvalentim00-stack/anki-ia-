@@ -55,17 +55,17 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private SpeechRecognizer sr;
-    private volatile org.vosk.android.SpeechService vsvc;
+    private volatile org.vosk.Recognizer vrec;
+    private volatile boolean micPaused = false, needReset = false, recRun = false;
+    private volatile Thread recThread;
     private volatile boolean speaking = false, bargeIn = false;
     private volatile long speechEnd = 0;
     private final android.os.Handler mh = new android.os.Handler(android.os.Looper.getMainLooper());
-    private void micPause(boolean p) { org.vosk.android.SpeechService v = vsvc; if (v != null) { try { v.setPause(p); } catch (Exception e) { } } }
+    private void micPause(boolean p) { if (!p && micPaused) needReset = true; micPaused = p; }
     private void resumeMicLater() {
         mh.postDelayed(() -> {
             if (speaking || !voskWant) return;
             if (System.currentTimeMillis() - speechEnd < 650) { resumeMicLater(); return; }
-            org.vosk.android.SpeechService v = vsvc;
-            if (v != null) { try { v.reset(); } catch (Exception e) { } }
             micPause(false);
         }, 250);
     }
@@ -92,33 +92,63 @@ public class MainActivity extends Activity {
                 for (String w : GRAM) g.put(w);
                 org.vosk.Recognizer r = new org.vosk.Recognizer(m, 16000f, g.toString());
                 r.setWords(true);
-                org.vosk.android.SpeechService svc = new org.vosk.android.SpeechService(r, 16000f);
-                svc.startListening(new org.vosk.android.RecognitionListener() {
-                    @Override public void onPartialResult(String h) {
-                        if (!voskWant) return;
-                        String t = voskText(h, "partial");
-                        if (!t.isEmpty()) js("__sr('hint'," + JSONObject.quote(t) + ")");
-                    }
-                    @Override public void onResult(String h) { fin(h); }
-                    @Override public void onFinalResult(String h) { fin(h); }
-                    private void fin(String h) {
-                        if (!voskWant) return;
-                        String t = voskText(h, "text");
-                        if (t.isEmpty()) return;
-                        voskWant = false;
-                        js("__sr('final'," + JSONObject.quote(t) + ")");
-                    }
-                    @Override public void onError(Exception e) { voskReady = false; voskFailed = true; js("__micState('fail')"); }
-                    @Override public void onTimeout() { }
-                });
-                vsvc = svc;
+                vrec = r;
                 voskReady = true;
+                startRec();
                 js("window.__micState&&__micState('ready')");
             } catch (Throwable e) {
                 voskFailed = true;
                 js("window.__micState&&__micState('fail')");
             } finally { voskLoading = false; }
         }).start();
+    }
+
+    private void feed(String h, boolean fin) {
+        if (!voskWant) return;
+        if (!fin) {
+            String t = voskText(h, "partial");
+            if (!t.isEmpty()) js("__sr('hint'," + JSONObject.quote(t) + ")");
+            return;
+        }
+        String t = voskText(h, "text");
+        if (t.isEmpty()) return;
+        voskWant = false;
+        js("__sr('final'," + JSONObject.quote(t) + ")");
+    }
+
+    private synchronized void startRec() {
+        recRun = false;
+        final Thread old = recThread;
+        if (old != null) { try { old.join(800); } catch (Exception e) { } }
+        recRun = true;
+        recThread = new Thread(() -> {
+            android.media.AudioRecord ar = null;
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                android.media.AudioDeviceInfo bt = null;
+                for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS))
+                    if (d.getType() == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { bt = d; break; }
+                int src = bt != null ? android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION : android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION;
+                int min = android.media.AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                ar = new android.media.AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 16000));
+                if (bt != null) ar.setPreferredDevice(bt);
+                ar.startRecording();
+                short[] buf = new short[2000];
+                while (recRun) {
+                    int n = ar.read(buf, 0, buf.length);
+                    if (n <= 0) continue;
+                    if (micPaused) continue;
+                    org.vosk.Recognizer r = vrec;
+                    if (r == null) continue;
+                    if (needReset) { needReset = false; try { r.reset(); } catch (Exception e) { } }
+                    if (r.acceptWaveForm(buf, n)) feed(r.getResult(), true);
+                    else feed(r.getPartialResult(), false);
+                }
+            } catch (Throwable e) {
+                if (!voskFailed) { voskFailed = true; voskReady = false; js("window.__micState&&__micState('fail')"); }
+            } finally { if (ar != null) { try { ar.stop(); ar.release(); } catch (Exception e) { } } }
+        });
+        recThread.start();
     }
 
     private static String voskText(String json, String key) {
@@ -196,7 +226,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (tts != null) { tts.stop(); tts.shutdown(); }
         if (sr != null) { sr.destroy(); }
-        if (vsvc != null) { try { vsvc.shutdown(); } catch (Exception e) { } }
+        recRun = false;
         super.onDestroy();
     }
 
@@ -750,13 +780,16 @@ public class MainActivity extends Activity {
                                     if (d.getType() == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { am.setCommunicationDevice(d); break; }
                             }
                         } else if (am.isBluetoothScoAvailableOffCall()) { am.startBluetoothSco(); am.setBluetoothScoOn(true); }
+                        am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
                     } catch (Exception e) { }
+                    mh.postDelayed(() -> { if (voskReady) startRec(); }, 1800);
                 } else {
                     try { stopService(si); } catch (Exception e) { }
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     try {
                         if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
                         else { am.setBluetoothScoOn(false); am.stopBluetoothSco(); }
+                        am.setMode(android.media.AudioManager.MODE_NORMAL);
                     } catch (Exception e) { }
                 }
             });
@@ -767,7 +800,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void micOff() {
-            runOnUiThread(() -> { voskWant = false; if (vsvc != null) { try { vsvc.setPause(true); } catch (Exception e) { } } });
+            runOnUiThread(() -> { voskWant = false; micPause(true); });
         }
 
         @JavascriptInterface
