@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
                 if (bt != null) ar.setPreferredDevice(bt);
                 js("window.__micInfo&&__micInfo('" + (bt != null ? "Microfone: fone Bluetooth" : "Microfone: celular (entradas: " + types(am) + ")") + "')");
                 ar.startRecording();
-                short[] buf = new short[2000];
+                short[] buf = new short[1024];
                 final float cap = bt != null ? 6f : 3f;
                 float lvl = 1500f;
                 while (recRun) {
@@ -169,6 +169,18 @@ public class MainActivity extends Activity {
                     lvl = Math.max(pk, lvl * 0.985f);
                     float g = Math.max(1.3f, Math.min(cap, 9000f / Math.max(lvl, 300f)));
                     for (int i = 0; i < n; i++) { int v = (int) (buf[i] * g); buf[i] = (short) Math.max(-32768, Math.min(32767, v)); }
+                    double e2 = 0; for (int i = 0; i < n; i++) e2 += (double) buf[i] * buf[i];
+                    double rms = Math.sqrt(e2 / n);
+                    int pitch = 0;
+                    if (rms > 900 && n >= 1024) {
+                        double best = 0; int bl = 0; double r0 = e2 + 1;
+                        for (int lag = 40; lag <= 228; lag++) {
+                            double ac = 0; for (int i = 0; i + lag < n; i++) ac += (double) buf[i] * buf[i + lag];
+                            if (ac > best) { best = ac; bl = lag; }
+                        }
+                        if (bl > 0 && best / r0 > 0.3) pitch = 16000 / bl;
+                    }
+                    js("window.__mic&&__mic(" + String.format(Locale.US, "%.3f", Math.min(1.0, rms / 9000.0)) + "," + pitch + ")");
                     org.vosk.Recognizer r = vrec;
                     if (r == null) continue;
                     if (needReset) { needReset = false; try { r.reset(); } catch (Exception e) { } }

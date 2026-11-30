@@ -219,7 +219,7 @@ body.study #sLog{display:none}
 body.study .reactor{flex:0 0 auto}
 body.study .orb{height:19vh!important;width:19vh!important;min-height:120px!important;max-height:170px!important;min-width:120px!important}
 body.study #mainLbl{display:none}
-body.study #eq{height:26px;margin:0}
+body.study #eq{height:46px;margin:0}
 body.study #sAns{flex:0 0 auto;max-height:42%}
 body.study #sSchemaBox{flex:1 1 0;min-height:0}
 </style>
@@ -734,6 +734,7 @@ function conn(){$("hConn").textContent="Anki por áudio · 100% offline"}
   const TXT={idle:"pronto",listen:"ouvindo",speak:"falando",think:"pensando"};
   let last=performance.now(),L=0,Ls=0,rot=0,cur=[159,216,232],cur2=[255,255,255],pal=palette(),lastP=0,shown="",rings=[],lastRing=0,prevT=0,real=0,realAt=0;
   window.__lvl=v=>{real=+v||0;realAt=performance.now()};
+  let mic=0,micHz=0,micAt=0;const hist=[];window.__mic=(v,hz)=>{mic=+v||0;micHz=+hz||0;micAt=performance.now()};
   window.__uiColor=()=>{pal=palette()};
   function state(){const c=(document.getElementById("orb")||{}).className||"";return c.indexOf("speak")>=0?"speak":c.indexOf("listen")>=0?"listen":c.indexOf("think")>=0?"think":"idle"}
   const nz=(p,t,k,o)=>(Math.sin(p.x*k+t*.55+p.a+o)+Math.sin(p.y*k*1.3-t*.45+p.b)+Math.sin(p.z*k*.9+t*.65+p.c))/3;
@@ -802,11 +803,24 @@ function conn(){$("hConn").textContent="Anki por áudio · 100% offline"}
     // núcleo luminoso
     const cr=R*(.16+Ls*.22);g=ctx.createRadialGradient(cx,cy,0,cx,cy,cr*2.2);g.addColorStop(0,"rgba(255,255,255,"+(.55+Ls*.4).toFixed(2)+")");g.addColorStop(.3,col(.35+Ls*.3));g.addColorStop(1,col(0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,cr*2.2,0,6.283);ctx.fill();
     ctx.globalCompositeOperation="source-over";
-    // linha de voz espelhada
+    // linha de voz espelhada / grafico do microfone
     ex.clearRect(0,0,EW,EH);const NB=Math.floor(EW/6),bw=EW/NB,mid=EH/2;
-    for(let i=0;i<NB;i++){const m=1-Math.abs(i-NB/2)/(NB/2),sh=Math.pow(m,1.4);
-      const amp=(st==="speak"?L:Ls*.4)*(.35+.65*Math.abs(Math.sin(t*(3+i*.41)+i*1.3)))*sh;
-      const h=Math.max(1,amp*EH*.95);ex.fillStyle=col(.25+.6*sh);ex.fillRect(i*bw+bw/2-.5,mid-h/2,1,h)}
+    const micOn=(st==="listen")&&now-micAt<400;
+    if(micOn){
+      hist.push([mic,micHz]);while(hist.length>NB)hist.shift();
+      const off=NB-hist.length;
+      for(let i=0;i<hist.length;i++){const [v,hz]=hist[i];const h=Math.max(1.5,Math.min(1,v*1.6)*EH*.95);
+        const hue=hz?Math.max(180,Math.min(320,180+(hz-80)*0.7)):200;
+        ex.fillStyle=hz?`hsla(${hue},85%,66%,${.45+.5*Math.min(1,v*2)})`:col(.3);
+        ex.fillRect((i+off)*bw+bw/2-1,mid-h/2,2,h)}
+      ex.font="9px ui-monospace,monospace";ex.fillStyle=col(.8);ex.textAlign="left";ex.fillText("● MIC",2,9);
+      ex.textAlign="right";ex.fillText(micHz?("TOM "+micHz+" Hz"):"—",EW-2,9);
+    }else{
+      hist.length=0;
+      for(let i=0;i<NB;i++){const m=1-Math.abs(i-NB/2)/(NB/2),sh=Math.pow(m,1.4);
+        const amp=(st==="speak"?L:Ls*.4)*(.35+.65*Math.abs(Math.sin(t*(3+i*.41)+i*1.3)))*sh;
+        const h=Math.max(1,amp*EH*.95);ex.fillStyle=col(.25+.6*sh);ex.fillRect(i*bw+bw/2-.5,mid-h/2,1,h)}
+    }
   }
   requestAnimationFrame(frame);
 })();
