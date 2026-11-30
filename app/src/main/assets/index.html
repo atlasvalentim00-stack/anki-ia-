@@ -129,7 +129,7 @@ h1{letter-spacing:3px;text-transform:uppercase;font-size:18px;font-weight:600}
 .chip{font-size:12px;padding:7px 11px;text-transform:uppercase;letter-spacing:1px}
 .g{font-size:12px;padding:10px 2px;text-transform:uppercase;letter-spacing:1px}
 
-.orb{width:min(100%,380px)!important;height:280px!important;border-radius:0!important}
+.orb{width:min(100%,300px)!important;height:280px!important;border-radius:0!important}
 #live{width:100%;height:100%;display:block}
 .reactor{margin:-6px 0 -10px}
 
@@ -169,7 +169,7 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
 .hdr b{color:#fff;font-weight:400;letter-spacing:6px}
 .prog{height:1px;background:rgba(255,255,255,.08)}
 .prog i{background:var(--a2);box-shadow:none}
-.orb{height:30vh!important;max-height:270px;min-height:190px}
+.orb{height:26vh!important;max-height:230px;min-height:170px}
 .stline{font:300 12px "Helvetica Neue","Segoe UI",system-ui,sans-serif;letter-spacing:6px;text-transform:uppercase;margin-top:-6px}
 .stline .dot{width:5px;height:5px;box-shadow:0 0 12px currentColor}
 #eq{height:34px;margin:10px 0 2px}
@@ -305,9 +305,23 @@ function speakNow(text,id){
   if(aiVoiceOK()){const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice)}
   else A.speak(String(text).slice(0,3500),id);
 }
-function prefetchVoice(text){try{if(aiVoiceOK()&&A.online()){const v=voiceCfg();A.prefetchAI(String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice)}}catch(e){}}
+function chunks(text){
+  text=String(text||"").trim();if(text.length<110)return [text];
+  const ss=text.split(/(?<=[.!?])\s+/);if(ss.length<2)return [text];
+  let a=ss[0],i=1;while(a.length<40&&i<ss.length-1){a+=" "+ss[i];i++}
+  const rest=ss.slice(i).join(" ").trim();return rest?[a,rest]:[a];
+}
+function prefetchOne(c){try{const v=voiceCfg();A.prefetchAI(String(c).slice(0,1500),jget("keys").gemini,v.model,v.voice)}catch(e){}}
+function prefetchVoice(text){try{if(aiVoiceOK()&&A.online())chunks(text).forEach(prefetchOne)}catch(e){}}
 function setOrb(s){const o=$("orb");if(o)o.className="orb "+s}
-function say(text){setOrb("speak");return new Promise(res=>{const id=++seq;cbs["t"+id]=()=>{if(S)setOrb("idle");res()};speakNow(text,id)})}
+function sayOne(c){return new Promise(res=>{const id=++seq;cbs["t"+id]=res;speakNow(c,id)})}
+async function say(text){
+  setOrb("speak");
+  let cs=[String(text)];try{if(aiVoiceOK()&&A.online())cs=chunks(text)}catch(e){}
+  if(cs.length>1)cs.slice(1).forEach(prefetchOne);
+  for(let i=0;i<cs.length;i++){if(i>0&&S&&S.stop)break;await sayOne(cs[i])}
+  if(S)setOrb("idle");
+}
 let srRes=null,listening=false;
 window.__sr=(k,t)=>{
   if(k==="partial"){setStatus("🗣 "+t,true);return}
@@ -342,7 +356,7 @@ async function callProv(p,key,sys,msgs){
   if(p.kind==="gemini"){
     r=await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {"content-type":"application/json","x-goog-api-key":key},
-      {systemInstruction:{parts:[{text:sys}]},contents:msgs.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.text}]})),generationConfig:{maxOutputTokens:1200,temperature:0.4}});
+      {systemInstruction:{parts:[{text:sys}]},contents:msgs.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.text}]})),generationConfig:Object.assign({maxOutputTokens:1200,temperature:0.4},/2\.5/.test(model)?{thinkingConfig:{thinkingBudget:0}}:{})});
   }else{
     r=await post(p.url,{"content-type":"application/json","authorization":"Bearer "+key},
       {model,messages:[{role:"system",content:sys}].concat(msgs.map(m=>({role:m.role,content:m.text}))),max_tokens:500,temperature:0.4});
@@ -460,6 +474,7 @@ async function runCard(c){
   }
   setStatus("Lendo o card…",true);
   prefetchVoice(ansText+" "+gp);
+  setTimeout(()=>{try{if(!S)return;const raw=A.next(S.deck,[...S.skip,c.noteId+":"+c.ord].join(","));if(!raw||raw.startsWith("ERR"))return;const n=JSON.parse(raw);const fr=clean(n.front),ky=clean(n.key);prefetchVoice(ky?`Julgue: ${fr.replace(/[.!?\s]+$/,"")}. Certo ou errado?`:fr)}catch(e){}},3000);
   await say(q);
   while(!S.stop){
     const t=await nextInput();
@@ -507,11 +522,18 @@ async function runCard(c){
   }
   return "stop";
 }
+async function warmFixed(){
+  try{if(!aiVoiceOK()||!A.online())return;
+    const fx=["Sistemas online. Vamos estudar.","Como foi: errei, difícil, médio ou fácil?","Anotado: errei.","Anotado: difícil.","Anotado: médio.","Anotado: fácil."];
+    for(const f of fx){if(!S)return;prefetchOne(f);await sleep(2500)}
+  }catch(e){}
+}
 async function session(auto){
   const deckId=$("deck").value;
   const n=Math.max(1,Math.min(200,+$("nSess").value||20));
   LS("deck",deckId);LS("n",String(n));
-  S={stop:false,done:0,max:n,skip:new Set(),pre:null,off:true,noMic:false,warn:""};
+  S={stop:false,done:0,max:n,skip:new Set(),pre:null,off:true,noMic:false,warn:"",deck:deckId};
+  warmFixed();
   $("vHome").classList.add("hide");$("vStudy").classList.remove("hide");
   let reason="";
   if(auto){setOrb("speak");await say("Sistemas online. Vamos estudar.")}
@@ -602,7 +624,7 @@ function conn(){
     requestAnimationFrame(frame);
     if(document.hidden||!cv.offsetParent)return;
     const dt=Math.min(.05,(now-last)/1000);last=now;const t=now/1000,st=state();
-    if(t-lastP>1){pal=palette();lastP=t}
+    if(t-lastP>1){pal=palette();lastP=t;const r=cv.getBoundingClientRect();if(Math.abs(r.width-W)>1||Math.abs(r.height-H)>1)size()}
     let target;
     if(st==="speak"){
       if(now-realAt<250)target=Math.min(1,real*1.15);
@@ -619,7 +641,7 @@ function conn(){
     prevT=L*.6+prevT*.4;
     rings=rings.filter(r=>t-r<1.6);
     ctx.clearRect(0,0,W,H);
-    const cx=W/2,cy=H/2,R0=Math.min(W,H)*.40,R=R0*(1+Ls*.07)*(st==="listen"?.95:1);
+    const cx=W/2,cy=H/2,R0=Math.min(W,H)*.30,R=R0*(1+Ls*.07)*(st==="listen"?.95:1);
     ctx.globalCompositeOperation="lighter";
     let g=ctx.createRadialGradient(cx,cy,0,cx,cy,R*1.5);g.addColorStop(0,col(.10+Ls*.22));g.addColorStop(.55,col(.03+Ls*.05));g.addColorStop(1,col(0));ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
     const ry=rot,rx=.35+.14*Math.sin(t*.13),cyr=Math.cos(ry),syr=Math.sin(ry),cxr=Math.cos(rx),sxr=Math.sin(rx);
@@ -639,6 +661,8 @@ function conn(){
       if(dz>.55){const sz=(3+dz*5.5)*a[3]*(1+Ls*.4);ctx.globalAlpha=Math.min(1,al*.7);ctx.drawImage(tint,a[0]-sz/2,a[1]-sz/2,sz,sz)}
       else{ctx.globalAlpha=al*.8;ctx.fillStyle=col(1);const s=.8+dz*1.2;ctx.fillRect(a[0]-s/2,a[1]-s/2,s,s)}}
     ctx.globalAlpha=1;
+    // órbita fina
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(rot*.6);ctx.scale(1,.28);ctx.beginPath();ctx.arc(0,0,R*1.38,0,6.283);ctx.strokeStyle=col(.14);ctx.lineWidth=.8;ctx.stroke();ctx.beginPath();ctx.arc(0,0,R*1.38,rot*2,rot*2+.9);ctx.strokeStyle=col(.55);ctx.stroke();ctx.restore();
     // anéis suaves
     for(const r of rings){const k=(t-r)/1.6,e=1-Math.pow(1-k,2);ctx.beginPath();ctx.arc(cx,cy,R*(.15+e*1.05),0,6.283);ctx.strokeStyle=col((1-k)*.28);ctx.lineWidth=1;ctx.stroke()}
     // núcleo luminoso

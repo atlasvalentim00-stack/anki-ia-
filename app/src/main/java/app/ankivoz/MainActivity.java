@@ -165,6 +165,13 @@ public class MainActivity extends Activity {
     /** Devolve {byte[] pcm, Integer rate} ou null. Usa o cache; se faltar e houver internet, pede ao Gemini. */
     private Object[] loadOrFetchVoice(String text, String key, String model, String voice, boolean allowNet) {
         try {
+            String lk = cacheFile(text, model, voice).getName().intern();
+            synchronized (lk) { return loadOrFetchVoice0(text, key, model, voice, allowNet); }
+        } catch (Exception e) { return null; }
+    }
+
+    private Object[] loadOrFetchVoice0(String text, String key, String model, String voice, boolean allowNet) {
+        try {
             File f = cacheFile(text, model, voice);
             if (f.exists()) {
                 try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
