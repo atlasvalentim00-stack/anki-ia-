@@ -237,6 +237,9 @@ public class MainActivity extends Activity {
                 cons = new Thread(() -> {
                     long written = 0;
                     try {
+                        short[] sil = new short[rate * 40 / 100];
+                        fat.write(sil, 0, sil.length);
+                        written += sil.length;
                         while (my == nGen) {
                             short[] b = q.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS);
                             if (b == null) continue;
