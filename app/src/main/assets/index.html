@@ -415,6 +415,7 @@ function sayOne(c){return new Promise(res=>{const id=++seq;cbs["t"+id]=res;speak
 let sayTok=0;
 async function say(text){
   const my=++sayTok;setOrb("speak");
+  if(Array.isArray(text)&&neuralOn())text=text.filter(Boolean).map(x=>{x=String(x).trim();return /[.!?…]$/.test(x)?x:x+"."}).join(" ");
   const cs=[];(Array.isArray(text)?text:[text]).forEach(sg=>{sg=String(sg);let k=[sg];try{if(aiVoiceOK())k=chunks(sg)}catch(e){}k.forEach(x=>cs.push(x))});
   try{if(cs.length>1&&A.online())cs.slice(1).forEach(prefetchOne)}catch(e){}
   for(let i=0;i<cs.length;i++){if(i>0&&(my!==sayTok||(S&&S.stop)))break;await sayOne(cs[i])}
@@ -583,9 +584,10 @@ function logMsg(who,t){const p=document.createElement("div");p.className="b "+(w
 function waitTap(){return new Promise(r=>{pendingResolve=r})}
 function tapResolve(v){if(pendingResolve){const r=pendingResolve;pendingResolve=null;r(v)}else if(S&&v&&v.typed!==undefined)S.pre=v}
 async function hear(){
-  $("mainLbl").textContent="Ouvindo… diga pode, a nota ou fale com a IA";setOrb("listen");setStatus(window.__micI||"",false);
+  $("mainLbl").textContent="Ouvindo… diga pode, a nota ou fale com a IA";setOrb("listen");setStatus(S&&S.rev?"Como foi? Errei · Difícil · Médio · Fácil":(window.__micI||""),false);
   const tp=waitTap();
-  const r=await Promise.race([listenOnce().then(t=>({text:t})),tp.then(v=>({tap:v}))]);
+  let to;const tmo=new Promise(res=>{to=setTimeout(()=>res({text:"",tmo:true}),S&&S.rev?12000:60000)});
+  const r=await Promise.race([listenOnce().then(t=>({text:t})),tp.then(v=>({tap:v})),tmo]);clearTimeout(to);if(r.tmo)cancelListen();
   if(r.tap)cancelListen();
   pendingResolve=null;
   return r;
@@ -621,9 +623,9 @@ async function runCard(c){
   $("sVerdict").innerHTML="";$("sInt").innerHTML="";$("sAns").className="wait";$("sAns").textContent='Aguardando você responder ou dizer "pode"…';showSchema("");
   $("sProg").textContent=`Card ${S.done+1}/${S.max}`;setOrb("idle");$("mainLbl").textContent="Toque para falar";$("sBar").style.width=(S.done/S.max*100)+"%";
   setMode(!aiAvailable());
-  const hist=[];let revealed=false,empties=0;
+  const hist=[];let revealed=false,empties=0;S.rev=false;
   function showAns(){
-    revealed=true;
+    revealed=true;S.rev=true;
     if(c.key){const v=kv||(norm(c.key).includes("err")?"errado":"certo");$("sVerdict").innerHTML=`<span class="vd ${v==="certo"?"c":"e"}">${v==="certo"?"Certo":"Errado"}</span>`+(S.got?`<span class="vres">${S.got}</span>`:"")}
     $("sAns").className="said";$("sAns").textContent=ansText;showInts(c);
     showSchema(c.schema);
@@ -636,7 +638,7 @@ async function runCard(c){
     const t=await nextInput();
     if(S.stop)return "stop";
     if(!t){
-      empties++;continue;
+      empties++;if(revealed&&!S.stop)await say(gp);continue;
     }
     empties=0;logMsg("Você",t);
     const g=parseGrade(t);
