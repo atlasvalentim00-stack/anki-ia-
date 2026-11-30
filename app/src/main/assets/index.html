@@ -263,6 +263,8 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
     <p class="mut">O app funciona 100% offline, como o Anki por áudio: lê a pergunta, você diz "pode", ele lê a resposta e você diz a nota.</p>
     <label>Interromper enquanto ele fala</label>
     <select id="bargeSel"><option value="1">Sim (use fone de ouvido)</option><option value="0">Não, esperar ele terminar</option></select>
+    <label>Microfone</label>
+    <select id="micSel"><option value="auto">Automático (fone Bluetooth se estiver conectado)</option><option value="bt">Fone Bluetooth</option><option value="phone">Celular</option></select>
     <label>Cor da interface</label>
     <input id="uiColor" type="color" value="#9fd8e8" style="height:46px;padding:4px">
     <label>Início</label>
@@ -339,7 +341,7 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
 <script>
 (function(){
 "use strict";
-window.addEventListener("error",e=>{try{const d=document.getElementById("diagBox");if(d){d.textContent="⚠ Erro no app: "+(e.message||"")+" (linha "+(e.lineno||"?")+")";d.classList.remove("hide")}}catch(x){}});
+window.addEventListener("error",e=>{try{if(!e.lineno&&/^Script error/.test(e.message||""))return;const d=document.getElementById("diagBox");if(d){d.textContent="⚠ Erro no app: "+(e.message||"")+" (linha "+(e.lineno||"?")+")";d.classList.remove("hide")}}catch(x){}});
 window.addEventListener("unhandledrejection",e=>{try{const d=document.getElementById("diagBox");if(d){d.textContent="⚠ Erro no app: "+(e.reason&&e.reason.message||e.reason);d.classList.remove("hide")}}catch(x){}});
 const $=id=>document.getElementById(id);
 const A=window.Android;
@@ -992,6 +994,8 @@ $("nvoiceSel").addEventListener("change",()=>{
 try{const sp=+A.getSpeed()||1;$("spd").value=sp;$("spdLbl").textContent=sp.toFixed(1).replace(".",",")+"x"}catch(e){}
 $("spd").addEventListener("input",()=>{const v=+$("spd").value;$("spdLbl").textContent=v.toFixed(1).replace(".",",")+"x"});
 $("spd").addEventListener("change",()=>{const v=+$("spd").value;try{A.setSpeed(v)}catch(e){}speakNow("Esta é a velocidade "+v.toFixed(1).replace(".",",")+".",++seq)});
+try{$("micSel").value=A.getMic()||"auto"}catch(e){}
+$("micSel").addEventListener("change",()=>{try{A.setMic($("micSel").value)}catch(e){}});
 try{loadNeural();if(neuralOn())A.preloadNeural()}catch(e){}
 renderProv();
 loadVoices();loadEngines();

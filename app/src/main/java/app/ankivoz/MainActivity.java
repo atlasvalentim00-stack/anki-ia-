@@ -251,11 +251,21 @@ public class MainActivity extends Activity {
 
     private void diag(String m) { js("window.__diag&&__diag(" + JSONObject.quote(m) + ")"); }
 
+    private String micPref() { return prefs.getString("micsrc", "auto"); }
+
     private void routeBt() {
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (micPref().equals("phone")) {
+                if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+                else { am.setBluetoothScoOn(false); am.stopBluetoothSco(); }
+                am.setMode(android.media.AudioManager.MODE_NORMAL);
+                for (int d : new int[]{300, 1500}) mh.postDelayed(() -> { if (voskReady) startRec(); }, d);
+                return;
+            }
             boolean has = false;
             for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) if (isBt(d.getType())) has = true;
+            for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)) if (isBt(d.getType())) has = true;
             if (has) {
                 am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
@@ -297,11 +307,12 @@ public class MainActivity extends Activity {
                 android.media.AudioDeviceInfo bt = null;
                 for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS))
                     if (isBt(d.getType())) { bt = d; break; }
+                if (micPref().equals("phone")) bt = null;
                 int src = bt != null ? android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION : android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION;
                 int min = android.media.AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 ar = new android.media.AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 16000));
                 if (bt != null) ar.setPreferredDevice(bt);
-                js("window.__micInfo&&__micInfo('" + (bt != null ? "Microfone: fone Bluetooth" : "Microfone: celular (entradas: " + types(am) + ")") + "')");
+                js("window.__micInfo&&__micInfo('" + (bt != null ? "Microfone: fone Bluetooth" : micPref().equals("bt") ? "Fone Bluetooth não detectado: usando o microfone do celular (entradas: " + types(am) + ")" : "Microfone: celular") + "')");
                 ar.startRecording();
                 short[] buf = new short[1024];
                 final float cap = bt != null ? 6f : 3f;
@@ -659,7 +670,10 @@ public class MainActivity extends Activity {
 
     private void js(final String code) {
         runOnUiThread(() -> {
-            if (web != null) web.evaluateJavascript(code, null);
+            if (web != null) {
+                String tag = code.length() > 28 ? code.substring(0, 28) : code;
+                web.evaluateJavascript("try{" + code + "}catch(e){window.__diag&&window.__diag('JS: '+(e&&e.message||e)+' ["+tag.replace("\\", "").replace("'", "").replace("\n", " ")+"]')}", null);
+            }
         });
     }
 
@@ -1041,6 +1055,15 @@ public class MainActivity extends Activity {
         public void openUrl(final String url) {
             runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { } });
         }
+
+        @JavascriptInterface
+        public void setMic(final String v) {
+            prefs.edit().putString("micsrc", v).apply();
+            runOnUiThread(() -> { routeBt(); });
+        }
+
+        @JavascriptInterface
+        public String getMic() { return micPref(); }
 
         @JavascriptInterface
         public void setBarge(boolean b) { bargeIn = b; }
