@@ -103,6 +103,20 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void routeBt() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED) {
+                    for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices())
+                        if (d.getType() == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { am.setCommunicationDevice(d); break; }
+                } else js("window.__micInfo&&__micInfo('Permita Bluetooth para usar o microfone do fone')");
+            } else if (am.isBluetoothScoAvailableOffCall()) { am.startBluetoothSco(); am.setBluetoothScoOn(true); }
+        } catch (Exception e) { }
+        for (int d : new int[]{1500, 4000, 8000}) mh.postDelayed(() -> { if (voskReady) startRec(); }, d);
+    }
+
     private void feed(String h, boolean fin) {
         if (!voskWant) return;
         if (!fin) {
@@ -132,6 +146,7 @@ public class MainActivity extends Activity {
                 int min = android.media.AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 ar = new android.media.AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 16000));
                 if (bt != null) ar.setPreferredDevice(bt);
+                js("window.__micInfo&&__micInfo('" + (bt != null ? "Microfone: fone Bluetooth" : "Microfone: celular (fone não detectado)") + "')");
                 ar.startRecording();
                 short[] buf = new short[2000];
                 while (recRun) {
@@ -237,6 +252,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == 2) routeBt();
         js("__perm(" + hasAnki() + "," + hasMic() + ")");
     }
 
@@ -773,16 +789,7 @@ public class MainActivity extends Activity {
                     if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 2);
                     try { startForegroundService(si); } catch (Exception e) { }
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    try {
-                        if (android.os.Build.VERSION.SDK_INT >= 31) {
-                            if (checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED) {
-                                for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices())
-                                    if (d.getType() == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { am.setCommunicationDevice(d); break; }
-                            }
-                        } else if (am.isBluetoothScoAvailableOffCall()) { am.startBluetoothSco(); am.setBluetoothScoOn(true); }
-                        am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
-                    } catch (Exception e) { }
-                    mh.postDelayed(() -> { if (voskReady) startRec(); }, 1800);
+                    routeBt();
                 } else {
                     try { stopService(si); } catch (Exception e) { }
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

@@ -336,6 +336,7 @@ async function say(text){
   if(S&&my===sayTok)setOrb("idle");
 }
 let srRes=null,listening=false;
+window.__micInfo=m=>{window.__micI=m;if(S)setStatus(m,false)};
 window.__micState=k=>{window.__mic=k;if(S)setStatus(k==='ready'?'Microfone offline pronto':'Microfone offline indisponível, usando o do Android',false)};
 window.__sr=(k,t)=>{
   if(k==="hint"){setStatus("🗣 "+t,true);return}
@@ -461,7 +462,7 @@ function logMsg(who,t){const p=document.createElement("div");p.className="b "+(w
 function waitTap(){return new Promise(r=>{pendingResolve=r})}
 function tapResolve(v){if(pendingResolve){const r=pendingResolve;pendingResolve=null;r(v)}else if(S&&v&&v.typed!==undefined)S.pre=v}
 async function hear(){
-  $("mainLbl").textContent="Ouvindo… diga pode, a nota ou fale com a IA";setOrb("listen");setStatus("",false);
+  $("mainLbl").textContent="Ouvindo… diga pode, a nota ou fale com a IA";setOrb("listen");setStatus(window.__micI||"",false);
   const tp=waitTap();
   const r=await Promise.race([listenOnce().then(t=>({text:t})),tp.then(v=>({tap:v}))]);
   if(r.tap)cancelListen();
