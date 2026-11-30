@@ -174,7 +174,9 @@ public class MainActivity extends Activity {
             v.setModel("voz/faber/model.onnx");
             v.setTokens("voz/faber/tokens.txt");
             v.setDataDir(dd.getAbsolutePath());
-            v.setLengthScale(1.05f);
+            v.setLengthScale(1.18f);
+            v.setNoiseScale(0.5f);
+            v.setNoiseScaleW(0.6f);
         }
         c.getModel().setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
         ntts = new com.k2fsa.sherpa.onnx.OfflineTts(getAssets(), c);
@@ -252,12 +254,13 @@ public class MainActivity extends Activity {
                 cons.start();
                 final String vc = curN();
                 final int sid = 0;
-                for (String sent : splitN(text, 170)) {
+                for (String sent : splitN(text, 110)) {
                     if (my != nGen) break;
                     if (sent.replaceAll("[^\\p{L}\\p{N}]", "").isEmpty()) continue;
                     com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, sid, prefs.getFloat("speed", 1.0f));
                     float[] f = a.getSamples();
-                    short[] pcm = new short[f.length];
+                    int gap = (int) (tt.sampleRate() * (sent.matches("(?s).*[.!?…]\\s*$") ? 0.30 : 0.16));
+                    short[] pcm = new short[f.length + gap];
                     for (int i = 0; i < f.length; i++) pcm[i] = (short) Math.max(-32768, Math.min(32767, (int) (f[i] * 32767f)));
                     while (my == nGen && !q.offer(pcm, 200, java.util.concurrent.TimeUnit.MILLISECONDS)) { }
                 }
