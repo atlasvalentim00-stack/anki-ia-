@@ -389,7 +389,10 @@ public class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject(json);
             JSONArray rs = o.optJSONArray("result");
-            if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < 0.5) return "";
+            String txt0 = o.optString(key, "").trim().toLowerCase();
+            boolean gradeWord = txt0.matches("(errei|difícil|dificil|médio|medio|fácil|facil|mais ou menos)");
+            double th = gradeWord ? 0.25 : 0.5;
+            if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < th) return "";
             String t = o.optString(key, "").replace("[unk]", " ").trim().replaceAll("\\s+", " ");
             return t;
         } catch (Exception e) { return ""; }
@@ -1110,6 +1113,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void stopListening() {
             runOnUiThread(() -> { voskWant = false; if (sr != null) sr.stopListening(); });
+        }
+
+        @JavascriptInterface
+        public void restartMic() {
+            runOnUiThread(() -> { needReset = true; if (!speaking) micPaused = false; hdBusy = false; if (voskReady) startRec(); });
         }
 
         @JavascriptInterface

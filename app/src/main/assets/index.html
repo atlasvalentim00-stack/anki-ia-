@@ -665,7 +665,7 @@ async function runCard(c){
     const t=await nextInput();
     if(S.stop)return "stop";
     if(!t){
-      empties++;if(revealed&&!S.stop)await say(gp);continue;
+      empties++;if(revealed&&!S.stop){try{A.restartMic()}catch(e){}await say(gp)}continue;
     }
     empties=0;logMsg("Você",t);
     const g=parseGrade(t);
