@@ -392,8 +392,33 @@ window.__tts=id=>{const r=cbs["t"+id];if(r){delete cbs["t"+id];r()}};
 const VOICES=["Charon","Orus","Alnilam","Algieba","Iapetus","Umbriel","Fenrir","Puck","Kore","Aoede"];
 function voiceCfg(){return {on:LS("aivoice")!=="0",voice:LS("gvoice2")||"Charon",model:LS("gtts")||"gemini-3.1-flash-tts-preview"}}
 function aiVoiceOK(){return false;/* modo offline */const v=voiceCfg(),k=jget("keys").gemini;return !!(v.on&&k&&A.speakAI)}
+
+/* ---------- siglas: soletrar letra por letra ---------- */
+const LETRA={A:"á",B:"bê",C:"cê",D:"dê",E:"é",F:"éfe",G:"gê",H:"agá",I:"i",J:"jota",K:"cá",L:"éle",M:"ême",N:"êne",O:"ó",P:"pê",Q:"quê",R:"érre",S:"ésse",T:"tê",U:"u",V:"vê",W:"dáblio",X:"xis",Y:"ípsilon",Z:"zê"};
+const NOSPELL=new Set(["NUNCA","SEMPRE","SIM","TODO","TODOS","TODAS","APENAS","SOMENTE","SEM","COM","MAIS","MENOS","TUDO","NADA","ERRADO","CERTO","ATENCAO","OU","DE","DA","DO","EM","NO","NA","UM","AO","AS","OS","SE","POR","QUE","NAO","MAS","SER","TEM","PODE","PARA"]);
+const ROMAN=/^(II|III|IV|VI|VII|VIII|IX|XI|XII|XIII|XIV|XV)$/;
+function spellAcr(text){
+  const isCapsWord=w=>/^[A-ZÀ-Ý]{2,}$/.test(w);
+  return String(text).replace(/[^\n]+/g,line=>{
+    const parts=line.split(/(\s+)/);
+    const words=[];parts.forEach((p,i)=>{if(!/^\s*$/.test(p))words.push(i)});
+    const core=p=>p.replace(/^[^A-Za-zÀ-ÿ0-9]+|[^A-Za-zÀ-ÿ0-9]+$/g,"");
+    return parts.map((p,i)=>{
+      if(/^\s*$/.test(p))return p;
+      const k=words.indexOf(i);
+      const nb=[words[k-1],words[k+1]].filter(x=>x!==undefined).map(x=>core(parts[x]));
+      if(nb.some(isCapsWord))return p;
+      return p.replace(/(?<![A-Za-zÀ-ÿ0-9])([A-Z]{2,6})(?![A-Za-zÀ-ÿ0-9])/g,(mm,w)=>{
+        if(NOSPELL.has(w)||ROMAN.test(w))return mm;
+        if(!(w.length<=4||/[B-DF-HJ-NP-TV-Z]{2}/.test(w)))return mm;
+        return w.split("").map(c=>LETRA[c]).join(" ");
+      });
+    }).join("");
+  });
+}
 function neuralOn(){return LS("neural")!=="0"}
 function speakNow(text,id){
+  text=spellAcr(text);
   if(neuralOn()){try{A.speakN(String(text).slice(0,3500),id);return}catch(e){}}
   if(aiVoiceOK()){const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice)}
   else A.speak(String(text).slice(0,3500),id);

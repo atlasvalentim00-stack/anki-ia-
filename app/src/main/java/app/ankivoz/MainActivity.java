@@ -65,9 +65,9 @@ public class MainActivity extends Activity {
     private void resumeMicLater() {
         mh.postDelayed(() -> {
             if (speaking || !voskWant) return;
-            if (System.currentTimeMillis() - speechEnd < 650) { resumeMicLater(); return; }
+            if (System.currentTimeMillis() - speechEnd < 300) { resumeMicLater(); return; }
             micPause(false);
-        }, 250);
+        }, 40);
     }
 
     private volatile boolean voskReady = false, voskLoading = false, voskFailed = false, voskWant = false;
@@ -859,7 +859,7 @@ public class MainActivity extends Activity {
                 initVosk();
                 if (voskReady) {
                     voskWant = true;
-                    if (!speaking || bargeIn) { if (System.currentTimeMillis() - speechEnd < 650) resumeMicLater(); else micPause(false); }
+                    if (!speaking || bargeIn) { if (System.currentTimeMillis() - speechEnd < 300) resumeMicLater(); else micPause(false); }
                     return;
                 }
                 if (!SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) { js("__sr('error','unavailable')"); return; }
