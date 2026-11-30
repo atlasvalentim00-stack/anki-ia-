@@ -122,7 +122,11 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Exception e) { }
-        java.util.Collections.sort(out, (a, b) -> b.getQuality() - a.getQuality());
+        java.util.Collections.sort(out, (a, b) -> {
+            int na = a.isNetworkConnectionRequired() ? 1 : 0, nb = b.isNetworkConnectionRequired() ? 1 : 0;
+            if (na != nb) return na - nb;
+            return b.getQuality() - a.getQuality();
+        });
         return out;
     }
 
@@ -135,7 +139,7 @@ public class MainActivity extends Activity {
             if (pick == null && !l.isEmpty()) pick = l.get(0);
             if (pick != null) tts.setVoice(pick);
             tts.setSpeechRate(1.0f);
-            tts.setPitch(1.05f);
+            tts.setPitch(0.93f);
         } catch (Exception e) { }
     }
 
@@ -639,7 +643,7 @@ public class MainActivity extends Activity {
                     i++;
                     JSONObject o = new JSONObject();
                     o.put("name", v.getName());
-                    o.put("label", "Voz " + i + " (português do Brasil" + (v.isNetworkConnectionRequired() ? ", online" : ", offline") + ")");
+                    o.put("label", "Voz " + i + " (" + (v.isNetworkConnectionRequired() ? "precisa de internet" : "offline") + (v.getQuality() >= 400 ? ", alta qualidade" : "") + ")");
                     o.put("selected", v.getName().equals(saved.isEmpty() ? cur : saved));
                     arr.put(o);
                 }

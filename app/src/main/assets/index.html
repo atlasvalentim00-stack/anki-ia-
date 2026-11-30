@@ -209,25 +209,25 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
     </div>
   </div>
   <details class="card glass">
-    <summary>⚙️ IAs gratuitas</summary>
-    <p class="mut">Com internet, o app conversa com a primeira IA disponível e, se a cota acabar, passa para a próxima. Sem internet ou sem chaves, vira o Anki por áudio. As chaves ficam só neste aparelho.</p>
+    <summary>⚙️ Configurações</summary>
+    <p class="mut">O app funciona 100% offline, como o Anki por áudio: lê a pergunta, você diz "pode", ele lê a resposta e você diz a nota.</p>
     <label>Interromper enquanto ele fala</label>
     <select id="bargeSel"><option value="1">Sim (use fone de ouvido)</option><option value="0">Não, esperar ele terminar</option></select>
     <label>Cor da interface</label>
     <input id="uiColor" type="color" value="#9fd8e8" style="height:46px;padding:4px">
     <label>Início</label>
     <select id="autoSel"><option value="1">Começar sozinho ao abrir o app</option><option value="0">Esperar eu tocar em Começar</option></select>
-    <label>Tipo de voz</label>
+    <div class="hide"><label>Tipo de voz</label>
     <select id="aivoiceSel"><option value="1">Natural (Gemini): mais humana, precisa da chave do Gemini</option><option value="0">Voz do aparelho</option></select>
     <label>Voz natural</label>
     <select id="gvoiceSel"></select>
-    <label>Voz do aparelho</label>
-    <select id="voiceSel"></select>
-    <button id="btnVoice" class="btn">🔊 Testar voz</button>
-    
     <div id="provBox"></div>
     <button id="btnKey" class="btn">Salvar</button>
-    <div id="keyMsg" class="mut" style="margin-top:8px"></div>
+    <div id="keyMsg" class="mut" style="margin-top:8px"></div></div>
+  <label>Voz</label>
+    <select id="voiceSel"></select>
+    <button id="btnVoice" class="btn">🔊 Testar voz</button>
+    <p class="mut">Para uma voz melhor: Configurações do Android → Idioma → Saída de texto para voz → Google → Instalar dados de voz → Português (Brasil). Depois escolha a voz aqui.</p>
   </details>
 </section>
 
@@ -303,7 +303,7 @@ const cbs={};let seq=0;
 window.__tts=id=>{const r=cbs["t"+id];if(r){delete cbs["t"+id];r()}};
 const VOICES=["Charon","Orus","Alnilam","Algieba","Iapetus","Umbriel","Fenrir","Puck","Kore","Aoede"];
 function voiceCfg(){return {on:LS("aivoice")!=="0",voice:LS("gvoice2")||"Charon",model:LS("gtts")||"gemini-3.1-flash-tts-preview"}}
-function aiVoiceOK(){const v=voiceCfg(),k=jget("keys").gemini;return !!(v.on&&k&&A.speakAI)}
+function aiVoiceOK(){return false;/* modo offline */const v=voiceCfg(),k=jget("keys").gemini;return !!(v.on&&k&&A.speakAI)}
 function speakNow(text,id){
   if(aiVoiceOK()){const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice)}
   else A.speak(String(text).slice(0,3500),id);
@@ -358,7 +358,7 @@ const keys=()=>jget("keys"),models=()=>jget("models");
 const modelOf=p=>(models()[p.id]||p.model);
 const cool={};
 const ready=p=>keys()[p.key]&&(cool[p.id]||0)<=Date.now();
-const aiAvailable=()=>{try{return A.online()&&PROV.some(ready)}catch(e){return false}};
+const aiAvailable=()=>false;
 
 async function callProv(p,key,sys,msgs){
   const model=modelOf(p);
@@ -619,11 +619,7 @@ $("btnKey").addEventListener("click",()=>{
   $("keyMsg").textContent=Object.keys(k).length?`${Object.keys(k).length} chave(s) salva(s) neste aparelho.`:"Nenhuma chave salva: o app funciona só no modo offline.";
   conn();
 });
-function conn(){
-  let on=false;try{on=A.online()}catch(e){}
-  const n=PROV.filter(p=>keys()[p.key]).length;
-  $("hConn").textContent=(on?"🌐 Online":"📴 Offline")+" · "+(n?`${n} IA(s) configurada(s)`:"sem IA configurada (modo Anki por áudio)");
-}
+function conn(){$("hConn").textContent="Anki por áudio · 100% offline"}
 
 
 /* ---------- núcleo vivo (nuvem orgânica) ---------- */
