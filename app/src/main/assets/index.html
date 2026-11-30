@@ -515,6 +515,7 @@ async function runCard(c){
     }
     empties=0;logMsg("Você",t);
     const g=parseGrade(t);
+    if(g&&!revealed){setStatus("Nota ignorada: ainda não li a resposta.");continue}
     if(g){
       const ok=A.answer(c.noteId,c.ord,easeOf(g,c.buttons),Date.now()-t0);
       if(!ok){setStatus("Não consegui gravar no AnkiDroid. Verifique se a API está ativada.");await say("Não consegui gravar no Anki.");S.stop=true;return "stop"}

@@ -77,12 +77,11 @@ public class MainActivity extends Activity {
                 JSONArray g = new JSONArray();
                 for (String w : GRAM) g.put(w);
                 org.vosk.Recognizer r = new org.vosk.Recognizer(m, 16000f, g.toString());
+                r.setWords(true);
                 org.vosk.android.SpeechService svc = new org.vosk.android.SpeechService(r, 16000f);
                 svc.startListening(new org.vosk.android.RecognitionListener() {
                     @Override public void onPartialResult(String h) {
-                        if (!voskWant) return;
-                        String t = voskText(h, "partial");
-                        if (!t.isEmpty()) js("__sr('partial'," + JSONObject.quote(t) + ")");
+                        /* parciais ignorados: so resultado final com confianca alta */
                     }
                     @Override public void onResult(String h) { fin(h); }
                     @Override public void onFinalResult(String h) { fin(h); }
@@ -108,7 +107,10 @@ public class MainActivity extends Activity {
 
     private static String voskText(String json, String key) {
         try {
-            String t = new JSONObject(json).optString(key, "").replace("[unk]", " ").trim().replaceAll("\\s+", " ");
+            JSONObject o = new JSONObject(json);
+            JSONArray rs = o.optJSONArray("result");
+            if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < 0.85) return "";
+            String t = o.optString(key, "").replace("[unk]", " ").trim().replaceAll("\\s+", " ");
             return t;
         } catch (Exception e) { return ""; }
     }
