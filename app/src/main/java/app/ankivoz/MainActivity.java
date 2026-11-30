@@ -152,14 +152,45 @@ public class MainActivity extends Activity {
         if (id >= 0) js("__tts(" + id + ")");
     }
 
+    private static final ThreadLocal<Integer> LAST = new ThreadLocal<>();
+    private java.util.List<String> noteCache = new ArrayList<>();
+
+    private static byte lin2ulaw(int s) {
+        int sign = (s >> 8) & 0x80;
+        if (sign != 0) s = -s;
+        if (s > 32635) s = 32635;
+        s += 0x84;
+        int exp = 7;
+        for (int mask = 0x4000; (s & mask) == 0 && exp > 0; exp--, mask >>= 1) { }
+        int mant = (s >> (exp + 3)) & 0x0F;
+        return (byte) ~(sign | (exp << 4) | mant);
+    }
+
+    private static int ulaw2lin(byte u) {
+        int x = ~u & 0xff;
+        int sign = x & 0x80, exp = (x >> 4) & 7, mant = x & 0x0F;
+        int v = (((mant << 3) + 0x84) << exp) - 0x84;
+        return sign != 0 ? -v : v;
+    }
+
+    private String[] modelNames(long mid) {
+        try (Cursor c = getContentResolver().query(Uri.parse(AUTH + "/models/" + mid), null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int iF = c.getColumnIndex("field_names");
+                if (iF >= 0) return c.getString(iF).split("\u001f", -1);
+            }
+        } catch (Exception e) { }
+        return new String[0];
+    }
+
     private File cacheFile(String text, String model, String voice) throws Exception {
         java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
         byte[] h = md.digest(("v2|" + model + "|" + voice + "|" + text).getBytes("UTF-8"));
         StringBuilder sb = new StringBuilder();
         for (byte b : h) sb.append(String.format("%02x", b));
-        File dir = new File(getCacheDir(), "voz");
+        File dir = new File(getFilesDir(), "voz");
         if (!dir.exists()) dir.mkdirs();
-        return new File(dir, sb + ".pcm");
+        return new File(dir, voice.replaceAll("[^A-Za-z0-9]", "") + "_" + sb + ".pcm");
     }
 
     /** Devolve {byte[] pcm, Integer rate} ou null. Usa o cache; se faltar e houver internet, pede ao Gemini. */
@@ -176,9 +207,19 @@ public class MainActivity extends Activity {
             if (f.exists()) {
                 try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
                     int rate = in.readInt();
-                    byte[] pcm = new byte[(int) f.length() - 4];
-                    in.readFully(pcm);
-                    return new Object[]{pcm, rate};
+                    byte[] raw = new byte[(int) f.length() - 4];
+                    in.readFully(raw);
+                    if ((rate & 0x80000000) != 0) {
+                        rate &= 0x7fffffff;
+                        byte[] pcm = new byte[raw.length * 2];
+                        for (int k = 0; k < raw.length; k++) {
+                            int v = ulaw2lin(raw[k]);
+                            pcm[k * 2] = (byte) (v & 0xff);
+                            pcm[k * 2 + 1] = (byte) ((v >> 8) & 0xff);
+                        }
+                        return new Object[]{pcm, rate};
+                    }
+                    return new Object[]{raw, rate};
                 }
             }
             if (!allowNet || key == null || key.isEmpty() || !isOnline()) return null;
@@ -197,7 +238,9 @@ public class MainActivity extends Activity {
             h.setRequestProperty("x-goog-api-key", key);
             h.setDoOutput(true);
             try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
-            if (h.getResponseCode() != 200) return null;
+            int rc = h.getResponseCode();
+            LAST.set(rc);
+            if (rc != 200) return null;
             JSONObject r = new JSONObject(read(h.getInputStream()));
             JSONObject part = r.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0);
             JSONObject inl = part.has("inlineData") ? part.getJSONObject("inlineData") : part.getJSONObject("inline_data");
@@ -206,9 +249,14 @@ public class MainActivity extends Activity {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("rate=(\\d+)").matcher(mime);
             if (m.find()) rate = Integer.parseInt(m.group(1));
             byte[] pcm = android.util.Base64.decode(inl.getString("data"), android.util.Base64.DEFAULT);
+            byte[] ul = new byte[pcm.length / 2];
+            for (int k = 0; k < ul.length; k++) {
+                int v = (short) ((pcm[k * 2] & 0xff) | (pcm[k * 2 + 1] << 8));
+                ul[k] = lin2ulaw(v);
+            }
             try (DataOutputStream out = new DataOutputStream(new FileOutputStream(f))) {
-                out.writeInt(rate);
-                out.write(pcm);
+                out.writeInt(rate | 0x80000000);
+                out.write(ul);
             }
             return new Object[]{pcm, rate};
         } catch (Exception e) {
@@ -424,7 +472,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (!hasMic()) { js("__sr('error','9')"); return; }
                 if (!SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) { js("__sr('error','unavailable')"); return; }
-                if (sr != null) sr.destroy();
+                if (sr == null) {
                 sr = SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
                 sr.setRecognitionListener(new RecognitionListener() {
                     @Override public void onReadyForSpeech(Bundle p) { }
@@ -433,7 +481,10 @@ public class MainActivity extends Activity {
                     @Override public void onBufferReceived(byte[] b) { }
                     @Override public void onEndOfSpeech() { }
                     @Override public void onEvent(int t, Bundle b) { }
-                    @Override public void onError(int e) { js("__sr('error','" + e + "')"); }
+                    @Override public void onError(int e) {
+                        if (e != 6 && e != 7 && sr != null) { try { sr.destroy(); } catch (Exception x) { } sr = null; }
+                        js("__sr('error','" + e + "')");
+                    }
                     @Override public void onPartialResults(Bundle b) {
                         ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                         if (l != null && !l.isEmpty()) js("__sr('partial'," + JSONObject.quote(l.get(0)) + ")");
@@ -444,15 +495,126 @@ public class MainActivity extends Activity {
                         js("__sr('final'," + JSONObject.quote(t) + ")");
                     }
                 });
+                } else { try { sr.cancel(); } catch (Exception e) { } }
                 Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
                 i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
-                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1100L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L);
                 if (!isOnline()) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
                 sr.startListening(i);
+            });
+        }
+
+        @JavascriptInterface
+        public int notesLoad(String search) {
+            noteCache = new ArrayList<>();
+            try {
+                java.util.Map<Long, String[]> names = new java.util.HashMap<>();
+                try (Cursor c = getContentResolver().query(Uri.parse(AUTH + "/notes"), new String[]{"mid", "flds"}, search, null, null)) {
+                    if (c == null) return -1;
+                    int iM = c.getColumnIndexOrThrow("mid"), iF = c.getColumnIndexOrThrow("flds");
+                    while (c.moveToNext()) {
+                        long mid = c.getLong(iM);
+                        String[] nm = names.get(mid);
+                        if (nm == null) { nm = modelNames(mid); names.put(mid, nm); }
+                        String[] vals = c.getString(iF).split("\u001f", -1);
+                        String front = "", key = "", back = "";
+                        boolean fF = false, fB = false;
+                        for (int i = 0; i < vals.length; i++) {
+                            String n = i < nm.length ? nm[i].trim().toLowerCase(Locale.ROOT) : "";
+                            if (n.equals("frente") || n.equals("front")) { front = vals[i]; fF = true; }
+                            else if (n.equals("verso") || n.equals("back")) { back = vals[i]; fB = true; }
+                            else if (n.equals("tipo") || n.equals("gabarito")) { key = vals[i]; }
+                        }
+                        if (!fF && vals.length > 0) front = vals[0];
+                        if (!fB && vals.length > 1) back = vals[vals.length - 1];
+                        JSONObject o = new JSONObject();
+                        o.put("front", front);
+                        o.put("key", key);
+                        o.put("back", back);
+                        noteCache.add(o.toString());
+                    }
+                }
+                return noteCache.size();
+            } catch (Exception e) {
+                return -1;
+            }
+        }
+
+        @JavascriptInterface
+        public String notesPage(int offset, int limit) {
+            JSONArray a = new JSONArray();
+            try {
+                for (int i = offset; i < Math.min(noteCache.size(), offset + limit); i++) a.put(new JSONObject(noteCache.get(i)));
+            } catch (Exception e) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface
+        public void syncOne(final int id, final String text, final String key, final String model, final String voice) {
+            new Thread(() -> {
+                String code;
+                try {
+                    if (cacheFile(text, model, voice).exists()) code = "cached";
+                    else {
+                        LAST.set(0);
+                        Object[] r = loadOrFetchVoice(text, key, model, voice, true);
+                        Integer rc = LAST.get();
+                        if (r != null) code = "ok";
+                        else if (rc != null && rc == 429) code = "429";
+                        else if (rc != null && (rc == 400 || rc == 401 || rc == 403 || rc == 404)) code = "auth";
+                        else code = "err";
+                    }
+                } catch (Exception e) { code = "err"; }
+                js("__syncOne(" + id + ",'" + code + "')");
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String audioStats() {
+            JSONArray out = new JSONArray();
+            try {
+                File dir = new File(getFilesDir(), "voz");
+                File[] fs = dir.listFiles();
+                java.util.Map<String, long[]> m = new java.util.TreeMap<>();
+                if (fs != null) for (File f : fs) {
+                    String n = f.getName();
+                    int u = n.indexOf('_');
+                    if (u <= 0) continue;
+                    long[] a = m.get(n.substring(0, u));
+                    if (a == null) { a = new long[2]; m.put(n.substring(0, u), a); }
+                    a[0]++;
+                    a[1] += f.length();
+                }
+                for (java.util.Map.Entry<String, long[]> e : m.entrySet()) {
+                    JSONObject o = new JSONObject();
+                    o.put("voice", e.getKey());
+                    o.put("n", e.getValue()[0]);
+                    o.put("bytes", e.getValue()[1]);
+                    out.put(o);
+                }
+            } catch (Exception e) { }
+            return out.toString();
+        }
+
+        @JavascriptInterface
+        public int clearAudio() {
+            int n = 0;
+            try {
+                File[] fs = new File(getFilesDir(), "voz").listFiles();
+                if (fs != null) for (File f : fs) if (f.delete()) n++;
+            } catch (Exception e) { }
+            return n;
+        }
+
+        @JavascriptInterface
+        public void keepAwake(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
         }
 
