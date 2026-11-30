@@ -439,7 +439,10 @@ function spellAcr(text){
 function neuralOn(){return LS("neural")!=="0"}
 function prepSpeech(x){
   x=String(x);
-  x=x.replace(/\bn\.?\s*[º°o]\s*/gi,"número ").replace(/§§/g,"parágrafos ").replace(/§\s*/g,"parágrafo ")
+  const yr=y=>y.length===4?y:((+y<=29?"20":"19")+y);
+  x=x.replace(/\b(\d{1,3}(?:\.\d{3})+|\d{3,})\/(\d{4}|\d{2})\b/g,(m,a,y)=>a.replace(/\./g,"")+" de "+yr(y))
+   .replace(/\b([A-Z]{2,5})\/(\d{4}|\d{2})\b/g,(m,a,y)=>a+" de "+yr(y));
+  x=x.replace(/\bn\s*[º°]\s*/gi,"número ").replace(/\bn\.\s*o?\s*(?=\d)/gi,"número ").replace(/§§/g,"parágrafos ").replace(/§\s*/g,"parágrafo ")
    .replace(/\barts\.\s*/gi,"artigos ").replace(/\bart\.\s*/gi,"artigo ").replace(/\binc\.\s*/gi,"inciso ")
    .replace(/\betc\./gi,"etcétera").replace(/\bp\.\s*ex\.:?/gi,"por exemplo,").replace(/\bex\.:/gi,"por exemplo:")
    .replace(/(\d)\s*%/g,"$1 por cento").replace(/R\$\s*([\d.,]+)/g,"$1 reais")
@@ -469,6 +472,7 @@ function ansOf(c){return spoken(c.back)||"Este card não tem resposta."}
 function setOrb(s){const o=$("orb");if(o)o.className="orb "+s}
 function sayOne(c){return new Promise(res=>{const id=++seq;cbs["t"+id]=res;speakNow(c,id)})}
 let sayTok=0;
+async function sayMood(text,m){try{A.setMood(m)}catch(e){}try{await say(text)}finally{try{A.setMood("")}catch(e){}}}
 async function say(text){
   const my=++sayTok;setOrb("speak");
   try{if(S){const x=(Array.isArray(text)?text.filter(Boolean).join(" "):String(text));if(x.length>30)S.lastBig=x}}catch(e){}
@@ -765,7 +769,9 @@ async function runCard(c){
       if(kv)c._hit=(vd===kv);
       showAns();
       const lead=kv?(vd===kv?(T?"Certo.":pickMsg(HIT)+" É "+kv+"."):(T?"Errou. É "+kv+".":pickMsg(MISS)+" O gabarito é "+kv+".")):"";
-      await sayB([lead,ansSay,gp].filter(Boolean));S.got="";continue;
+      if(lead&&!T){await sayMood(lead,vd===kv?"happy":"calm");if(S&&!S.stop)await sayB([ansSay,gp])}
+      else await sayB([lead,ansSay,gp].filter(Boolean));
+      S.got="";continue;
     }
     if(S.off||!aiAvailable()){
       if(!S.off)setMode(true);

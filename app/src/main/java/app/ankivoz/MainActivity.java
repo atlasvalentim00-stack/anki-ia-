@@ -158,6 +158,7 @@ public class MainActivity extends Activity {
     private com.k2fsa.sherpa.onnx.OfflineTts ntts;
     private String nttsId = "";
     private volatile int nGen = 0;
+    private volatile String mood = "";
     private volatile android.media.AudioTrack nTrack;
 
     private synchronized com.k2fsa.sherpa.onnx.OfflineTts loadN(String voice) throws Exception {
@@ -211,6 +212,10 @@ public class MainActivity extends Activity {
         final int my = nGen;
         speaking = true;
         if (!bargeIn) micPause(true);
+        final String md = mood;
+        final float pitch = md.equals("happy") ? 1.08f : md.equals("calm") ? 0.96f : 1.0f;
+        final float tempo = md.equals("happy") ? 1.07f : md.equals("calm") ? 0.9f : 1.0f;
+        final float vol = md.equals("happy") ? 1.0f : md.equals("calm") ? 0.88f : 0.95f;
         new Thread(() -> {
             android.media.AudioTrack at = null;
             Thread cons = null;
@@ -222,7 +227,7 @@ public class MainActivity extends Activity {
                 final int rate = tt.sampleRate();
                 at = new android.media.AudioTrack.Builder()
                         .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                        .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate((int) (rate * pitch)).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                         .setBufferSizeInBytes(Math.max(rate * 2, android.media.AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)))
                         .setTransferMode(android.media.AudioTrack.MODE_STREAM).build();
                 final android.media.AudioTrack fat = at;
@@ -257,11 +262,11 @@ public class MainActivity extends Activity {
                 for (String sent : splitN(text, 110)) {
                     if (my != nGen) break;
                     if (sent.replaceAll("[^\\p{L}\\p{N}]", "").isEmpty()) continue;
-                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, sid, prefs.getFloat("speed", 1.0f));
+                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, sid, prefs.getFloat("speed", 1.0f) * tempo / pitch);
                     float[] f = a.getSamples();
                     int gap = (int) (tt.sampleRate() * (sent.matches("(?s).*[.!?…]\\s*$") ? 0.30 : 0.16));
                     short[] pcm = new short[f.length + gap];
-                    for (int i = 0; i < f.length; i++) pcm[i] = (short) Math.max(-32768, Math.min(32767, (int) (f[i] * 32767f)));
+                    for (int i = 0; i < f.length; i++) pcm[i] = (short) Math.max(-32768, Math.min(32767, (int) (f[i] * 32767f * vol)));
                     while (my == nGen && !q.offer(pcm, 200, java.util.concurrent.TimeUnit.MILLISECONDS)) { }
                 }
                 while (my == nGen && !q.offer(POISON, 200, java.util.concurrent.TimeUnit.MILLISECONDS)) { }
@@ -1049,6 +1054,9 @@ public class MainActivity extends Activity {
             } catch (Exception e) { }
             return n;
         }
+
+        @JavascriptInterface
+        public void setMood(String m) { mood = m == null ? "" : m; }
 
         @JavascriptInterface
         public void setTreino(boolean on) { prefs.edit().putBoolean("treino", on).apply(); }
