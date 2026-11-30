@@ -247,6 +247,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Bridge(), "Android");
 
+        if (!prefs.getString("engine", "").isEmpty()) prefs.edit().putString("engine", "").putString("voice", "").apply();
         initTts();
 
         web.loadUrl("file:///android_asset/index.html");
