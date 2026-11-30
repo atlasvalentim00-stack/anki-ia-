@@ -336,6 +336,7 @@ async function say(text){
 let srRes=null,listening=false;
 window.__micState=k=>{window.__mic=k;if(S)setStatus(k==='ready'?'Microfone offline pronto':'Microfone offline indisponível, usando o do Android',false)};
 window.__sr=(k,t)=>{
+  if(k==="hint"){setStatus("🗣 "+t,true);return}
   if(k==="partial"){setStatus("🗣 "+t,true);if(S&&srRes&&fastMatch(t)){const r=srRes;srRes=null;listening=false;listenP=null;try{A.cancelListening()}catch(e){}r(t)}return}
   listening=false;
   if(k==="error"&&(t==="9"||t==="unavailable")&&S){S.noMic=true;setStatus(t==="9"?"Sem permissão de microfone. Permita nas configurações do app ou digite.":"Reconhecimento de voz indisponível. Digite.")}
@@ -404,7 +405,7 @@ function sysPrompt(c){
 }
 
 /* ---------- fala que pode ser interrompida ---------- */
-function bargeOn(){return LS("barge")!=="0"}
+function bargeOn(){return LS("bargeV2")==="1"}
 async function sayB(text){
   if(!S||S.noMic||!bargeOn())return say(text);
   let fin=false,hit=false,stopW;const hitP=new Promise(r=>stopW=r);
@@ -783,7 +784,7 @@ $("autoSel").value=LS("auto")==="0"?"0":"1";
 $("autoSel").addEventListener("change",()=>LS("auto",$("autoSel").value));
 $("aivoiceSel").value=LS("aivoice")==="0"?"0":"1";
 $("aivoiceSel").addEventListener("change",()=>LS("aivoice",$("aivoiceSel").value));
-$("bargeSel").value=LS("barge")||"1";$("bargeSel").addEventListener("change",()=>LS("barge",$("bargeSel").value));
+$("bargeSel").value=LS("bargeV2")||"0";try{A.setBarge(bargeOn())}catch(e){}$("bargeSel").addEventListener("change",()=>{LS("bargeV2",$("bargeSel").value);try{A.setBarge(bargeOn())}catch(e){}});
 $("uiColor").value=LS("uicolor")||"#9fd8e8";$("uiColor").addEventListener("input",()=>{LS("uicolor",$("uiColor").value);if(window.__uiColor)window.__uiColor()});
 VOICES.forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;$("gvoiceSel").appendChild(o)});
 $("gvoiceSel").value=LS("gvoice2")||"Charon";

@@ -56,6 +56,20 @@ public class MainActivity extends Activity {
     private boolean ttsReady = false;
     private SpeechRecognizer sr;
     private volatile org.vosk.android.SpeechService vsvc;
+    private volatile boolean speaking = false, bargeIn = false;
+    private volatile long speechEnd = 0;
+    private final android.os.Handler mh = new android.os.Handler(android.os.Looper.getMainLooper());
+    private void micPause(boolean p) { org.vosk.android.SpeechService v = vsvc; if (v != null) { try { v.setPause(p); } catch (Exception e) { } } }
+    private void resumeMicLater() {
+        mh.postDelayed(() -> {
+            if (speaking || !voskWant) return;
+            if (System.currentTimeMillis() - speechEnd < 650) { resumeMicLater(); return; }
+            org.vosk.android.SpeechService v = vsvc;
+            if (v != null) { try { v.reset(); } catch (Exception e) { } }
+            micPause(false);
+        }, 250);
+    }
+
     private volatile boolean voskReady = false, voskLoading = false, voskFailed = false, voskWant = false;
     private static final String[] GRAM = {"certo","correto","verdadeiro","verdade","certa","correta","errado","incorreto","falso","errada","incorreta","mentira",
         "errei","difícil","dificil","fácil","facil","médio","medio","normal","bom","mais ou menos","pode","pode ler","pode falar","resposta","gabarito",
@@ -81,7 +95,9 @@ public class MainActivity extends Activity {
                 org.vosk.android.SpeechService svc = new org.vosk.android.SpeechService(r, 16000f);
                 svc.startListening(new org.vosk.android.RecognitionListener() {
                     @Override public void onPartialResult(String h) {
-                        /* parciais ignorados: so resultado final com confianca alta */
+                        if (!voskWant) return;
+                        String t = voskText(h, "partial");
+                        if (!t.isEmpty()) js("__sr('hint'," + JSONObject.quote(t) + ")");
                     }
                     @Override public void onResult(String h) { fin(h); }
                     @Override public void onFinalResult(String h) { fin(h); }
@@ -109,7 +125,7 @@ public class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject(json);
             JSONArray rs = o.optJSONArray("result");
-            if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < 0.85) return "";
+            if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < 0.6) return "";
             String t = o.optString(key, "").replace("[unk]", " ").trim().replaceAll("\\s+", " ");
             return t;
         } catch (Exception e) { return ""; }
@@ -161,10 +177,10 @@ public class MainActivity extends Activity {
                 tts.setLanguage(new Locale("pt", "BR"));
                 applyVoice();
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override public void onStart(String id) { }
-                    @Override public void onDone(String id) { js("__tts(" + id + ")"); }
-                    @Override public void onError(String id) { js("__tts(" + id + ")"); }
-                    @Override public void onStop(String id, boolean interrupted) { js("__tts(" + id + ")"); }
+                    @Override public void onStart(String id) { speaking = true; if (!bargeIn) micPause(true); }
+                    @Override public void onDone(String id) { speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); js("__tts(" + id + ")"); }
+                    @Override public void onError(String id) { speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); js("__tts(" + id + ")"); }
+                    @Override public void onStop(String id, boolean interrupted) { speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); js("__tts(" + id + ")"); }
                 });
                 ttsReady = true;
                 js("window.__ttsReload&&window.__ttsReload()");
@@ -546,6 +562,7 @@ public class MainActivity extends Activity {
         public void speak(final String text, final int id) {
             stopAi();
             if (!ttsReady) { js("__tts(" + id + ")"); return; }
+            speaking = true; if (!bargeIn) micPause(true);
             runOnUiThread(() -> tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)));
         }
 
@@ -560,7 +577,11 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (!hasMic()) { js("__sr('error','9')"); return; }
                 initVosk();
-                if (voskReady) { try { vsvc.setPause(false); } catch (Exception e) { } voskWant = true; return; }
+                if (voskReady) {
+                    voskWant = true;
+                    if (!speaking || bargeIn) { if (System.currentTimeMillis() - speechEnd < 650) resumeMicLater(); else micPause(false); }
+                    return;
+                }
                 if (!SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) { js("__sr('error','unavailable')"); return; }
                 if (sr == null) {
                 sr = SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
@@ -707,6 +728,9 @@ public class MainActivity extends Activity {
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
         }
+
+        @JavascriptInterface
+        public void setBarge(boolean b) { bargeIn = b; }
 
         @JavascriptInterface
         public void micOff() {
