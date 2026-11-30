@@ -206,7 +206,7 @@ public class MainActivity extends Activity {
                 for (String sent : splitN(text)) {
                     if (my != nGen) break;
                     if (sent.replaceAll("[^\\p{L}\\p{N}]", "").isEmpty()) continue;
-                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, 0, 1.0f);
+                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, 0, prefs.getFloat("speed", 1.0f));
                     float[] f = a.getSamples();
                     short[] pcm = new short[f.length];
                     for (int i = 0; i < f.length; i++) pcm[i] = (short) Math.max(-32768, Math.min(32767, (int) (f[i] * 32767f)));
@@ -378,6 +378,7 @@ public class MainActivity extends Activity {
         TextToSpeech.OnInitListener l = status -> {
             if (status == TextToSpeech.SUCCESS && tts != null) {
                 tts.setLanguage(new Locale("pt", "BR"));
+                tts.setSpeechRate(prefs.getFloat("speed", 1.0f));
                 applyVoice();
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String id) { speaking = true; if (!bargeIn) micPause(true); }
@@ -805,6 +806,16 @@ public class MainActivity extends Activity {
             } catch (Exception e) { }
             return a.toString();
         }
+
+        @JavascriptInterface
+        public void setSpeed(float v) {
+            float x = Math.max(0.6f, Math.min(2.0f, v));
+            prefs.edit().putFloat("speed", x).apply();
+            runOnUiThread(() -> { if (tts != null) tts.setSpeechRate(x); });
+        }
+
+        @JavascriptInterface
+        public float getSpeed() { return prefs.getFloat("speed", 1.0f); }
 
         @JavascriptInterface
         public void setNeural(String id) { prefs.edit().putString("nvoice", id).apply(); }

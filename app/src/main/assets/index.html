@@ -278,6 +278,8 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
     <label>Voz</label>
     <select id="nvoiceSel"></select>
     <div id="sysVoiceBox" class="hide"><label>Voz do aparelho</label><select id="voiceSel"></select></div>
+    <label>Velocidade da fala: <b id="spdLbl">1,0x</b></label>
+    <input id="spd" type="range" min="0.7" max="1.8" step="0.1" value="1.0" style="padding:0">
     <button id="btnVoice" class="btn">🔊 Testar voz</button>
     <p class="mut">Vozes neurais embutidas no app, funcionam sem internet. A primeira fala depois de abrir o app pode demorar alguns segundos.</p>
     
@@ -959,6 +961,9 @@ $("nvoiceSel").addEventListener("change",()=>{
   LS("neural","1");$("sysVoiceBox").classList.add("hide");A.setNeural(v);
   speakNow("Olá! Eu sou a voz "+$("nvoiceSel").selectedOptions[0].textContent.split(" · ")[0]+". Vamos estudar?",++seq);
 });
+try{const sp=+A.getSpeed()||1;$("spd").value=sp;$("spdLbl").textContent=sp.toFixed(1).replace(".",",")+"x"}catch(e){}
+$("spd").addEventListener("input",()=>{const v=+$("spd").value;$("spdLbl").textContent=v.toFixed(1).replace(".",",")+"x"});
+$("spd").addEventListener("change",()=>{const v=+$("spd").value;try{A.setSpeed(v)}catch(e){}speakNow("Esta é a velocidade "+v.toFixed(1).replace(".",",")+".",++seq)});
 try{loadNeural();if(neuralOn())A.preloadNeural()}catch(e){}
 renderProv();
 loadVoices();loadEngines();
