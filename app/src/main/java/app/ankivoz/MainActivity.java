@@ -227,7 +227,21 @@ public class MainActivity extends Activity {
             tr.play();
             long ms = (long) (pcm.length / 2.0 / rate * 1000.0) + 150;
             long end = System.currentTimeMillis() + ms;
-            while (System.currentTimeMillis() < end && gen == playGen) Thread.sleep(40);
+            int win = Math.max(1, rate / 25);
+            while (System.currentTimeMillis() < end && gen == playGen) {
+                try {
+                    int fr = tr.getPlaybackHeadPosition();
+                    long sum = 0; int n = 0;
+                    for (int k = fr; k < fr + win && k * 2 + 1 < pcm.length; k++) {
+                        int v = (short) ((pcm[k * 2] & 0xff) | (pcm[k * 2 + 1] << 8));
+                        sum += (long) v * v; n++;
+                    }
+                    double lv = n > 0 ? Math.sqrt(sum / (double) n) / 32768.0 : 0;
+                    js("__lvl(" + String.format(java.util.Locale.US, "%.3f", Math.min(1.0, lv * 5.0)) + ")");
+                } catch (Exception e) { }
+                Thread.sleep(40);
+            }
+            js("__lvl(0)");
             if (gen == playGen) {
                 track = null;
                 try { tr.stop(); } catch (Exception e) { }
