@@ -280,6 +280,8 @@ function spoken(txt){
   const par=new RegExp("\\s*\\((?:[^()]*\\b(?:"+REF+")\\b[^()]*)\\)","gi");
   t=t.replace(par,"").replace(/\s*\[[^\]]*\]/g,"");
   t=t.replace(/(,|;)?\s*(?:conforme|segundo|nos termos d[oa]s?|previsto n[oa]s?|de acordo com)?\s*(?:\b(?:o|a|os|as|no|na|nos|nas)\b)?\s*\b(?:arts?\.?|artigos?)\s*\d+[º°o]?(?:\s*(?:,|e|a|ao)\s*\d+[º°o]?)*(?:\s*,?\s*(?:§|inc\.?|par\.?)\s*\S+)*/gi,"");
+  t=t.replace(/[\u2190-\u2BFF\u2705\u274C\u274E\u2714\u2716\u2611\u2612\u00D7\u{1F300}-\u{1FAFF}\uFE0F\u20E3]/gu," ");
+  t=t.replace(/^(?:[\s.:;,!–—\-|>*#]*(?:certo|errado|correto|incorreto|certa|errada|verdadeiro|falso|x)\b)+[\s.:;,!–—\-|>*#]*/i,"");
   t=t.replace(/[ \t]+/g," ").replace(/\s+([.,;:!?])/g,"$1").replace(/\n{2,}/g,"\n").trim();
   return t;
 }
