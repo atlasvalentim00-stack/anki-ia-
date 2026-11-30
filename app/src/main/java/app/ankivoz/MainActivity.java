@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
 
     private volatile boolean voskReady = false, voskLoading = false, voskFailed = false, voskWant = false;
     private static final String[] GRAM = {"certo","correto","verdadeiro","verdade","certa","correta","errado","incorreto","falso","errada","incorreta","mentira",
-        "errei","difícil","dificil","fácil","facil","médio","medio","normal","bom","mais ou menos","pode","pode ler","pode falar","resposta","gabarito",
+        "errei","difícil","dificil","fácil","facil","médio","medio","mais ou menos","pode","pode ler","pode falar","resposta","gabarito",
         "hum","aham","ahn","vai","fala","manda","pronto","bora","vamos","não sei","esqueci","já sei","repete","repetir","repita","de novo","outra vez",
         "pular","próxima","passar","pare","parar","pausa","pausar","continuar","espera","aguarda","encerrar","sair","terminar","fim","[unk]"};
 
@@ -114,8 +114,13 @@ public class MainActivity extends Activity {
 
     /* ---------- voz neural embutida (sherpa-onnx + Piper) ---------- */
     private static final String[][] NV = {
-        {"faber", "Faber · Brasil"}, {"cadu", "Cadu · Brasil"}, {"jeff", "Jeff · Brasil"},
-        {"edresson", "Edresson · Brasil (mais leve)"}, {"tugao", "Tugão · Portugal"}};
+        {"faber", "Faber · Brasil · masculina"}, {"dii", "Dii · Brasil · feminina"}, {"miro", "Miro · Brasil · masculina (grave)"}};
+
+    private String curN() {
+        String c = prefs.getString("nvoice", "faber");
+        for (String[] v : NV) if (v[0].equals(c)) return c;
+        return "faber";
+    }
     private com.k2fsa.sherpa.onnx.OfflineTts ntts;
     private String nttsId = "";
     private volatile int nGen = 0;
@@ -173,7 +178,7 @@ public class MainActivity extends Activity {
             final short[] POISON = new short[0];
             boolean failed = false;
             try {
-                com.k2fsa.sherpa.onnx.OfflineTts tt = loadN(prefs.getString("nvoice", "faber"));
+                com.k2fsa.sherpa.onnx.OfflineTts tt = loadN(curN());
                 final int rate = tt.sampleRate();
                 at = new android.media.AudioTrack.Builder()
                         .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -199,7 +204,8 @@ public class MainActivity extends Activity {
                             }
                         }
                         long t0 = System.currentTimeMillis();
-                        while (my == nGen && fat.getPlaybackHeadPosition() < written && System.currentTimeMillis() - t0 < 8000) Thread.sleep(30);
+                        long lim = t0 + 1500 + (long) (1000.0 * Math.max(0, written - fat.getPlaybackHeadPosition()) / rate);
+                        while (my == nGen && fat.getPlaybackHeadPosition() < written && System.currentTimeMillis() < lim) Thread.sleep(30);
                     } catch (Exception e) { }
                 });
                 cons.start();
@@ -801,7 +807,7 @@ public class MainActivity extends Activity {
         public String neuralVoices() {
             JSONArray a = new JSONArray();
             try {
-                String cur = prefs.getString("nvoice", "faber");
+                String cur = curN();
                 for (String[] v : NV) { JSONObject o = new JSONObject(); o.put("id", v[0]); o.put("label", v[1]); o.put("selected", v[0].equals(cur)); a.put(o); }
             } catch (Exception e) { }
             return a.toString();
@@ -822,7 +828,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void preloadNeural() {
-            new Thread(() -> { try { loadN(prefs.getString("nvoice", "faber")); } catch (Throwable e) { diag("Voz neural nao carregou: " + e.getClass().getSimpleName() + " " + String.valueOf(e.getMessage())); } }).start();
+            new Thread(() -> { try { loadN(curN()); } catch (Throwable e) { diag("Voz neural nao carregou: " + e.getClass().getSimpleName() + " " + String.valueOf(e.getMessage())); } }).start();
         }
 
         @JavascriptInterface

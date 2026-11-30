@@ -202,7 +202,7 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
 .btn.wa{background:#25d366;border:0;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;margin-top:18px}
 .ints{display:flex;gap:6px;margin-top:8px}
 .ints:empty{display:none}
-.ints div{flex:1;text-align:center;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:6px 2px;font-size:11px;letter-spacing:.5px;color:var(--mut)}
+.ints div{cursor:pointer;flex:1;text-align:center;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:6px 2px;font-size:11px;letter-spacing:.5px;color:var(--mut)}
 .ints b{display:block;font-weight:500;font-size:14px;color:var(--fg);margin-top:2px}
 .ints .e b{color:#ff7b7b}.ints .d b{color:#ffb26b}.ints .m b{color:#7fd6a2}.ints .f b{color:#67e8f9}
 body.study{overflow:hidden;height:100vh;height:100dvh}
@@ -573,7 +573,8 @@ window.addEventListener("resize",fitAll);
 const LBL={errei:"Errei",dificil:"Difícil",medio:"Médio",facil:"Fácil"};
 function showInts(c){
   const t=c.times||[];if(!t.length){$("sInt").innerHTML="";return}
-  $("sInt").innerHTML=["errei","dificil","medio","facil"].map(g=>{const v=t[(easeOf(g,c.buttons)||1)-1];return `<div class="${g[0]}">${LBL[g]}<b>${v||"—"}</b></div>`}).join("");
+  $("sInt").innerHTML=["errei","dificil","medio","facil"].map(g=>{const v=t[(easeOf(g,c.buttons)||1)-1];return `<div class="${g[0]}" data-g="${g}">${LBL[g]}<b>${v||"—"}</b></div>`}).join("")
+  document.querySelectorAll("#sInt [data-g]").forEach(b=>b.addEventListener("click",()=>send(LBL[b.dataset.g].toLowerCase())));;
 }
 /* ---------- sessão ---------- */
 let S=null,pendingResolve=null;
