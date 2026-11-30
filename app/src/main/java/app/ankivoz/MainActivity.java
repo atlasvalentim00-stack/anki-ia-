@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
 
     private File cacheFile(String text, String model, String voice) throws Exception {
         java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
-        byte[] h = md.digest((model + "|" + voice + "|" + text).getBytes("UTF-8"));
+        byte[] h = md.digest(("v2|" + model + "|" + voice + "|" + text).getBytes("UTF-8"));
         StringBuilder sb = new StringBuilder();
         for (byte b : h) sb.append(String.format("%02x", b));
         File dir = new File(getCacheDir(), "voz");
@@ -176,7 +176,7 @@ public class MainActivity extends Activity {
             }
             if (!allowNet || key == null || key.isEmpty() || !isOnline()) return null;
             JSONObject body = new JSONObject();
-            String prompt = "Diga em português do Brasil, com voz natural, calorosa e amigável, como um apresentador de podcast: " + text;
+            String prompt = "Fale em português do Brasil como o J.A.R.V.I.S., o assistente de IA do Homem de Ferro: voz masculina grave, calma, elegante e polida, ritmo pausado, confiança tranquila e um leve toque de sofisticação britânica, sem soar robótico. Diga: " + text;
             body.put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))));
             body.put("generationConfig", new JSONObject()
                     .put("responseModalities", new JSONArray().put("AUDIO"))
@@ -345,13 +345,14 @@ public class MainActivity extends Activity {
                         if (iF >= 0) names = c.getString(iF).split("\u001f", -1);
                     }
                 }
-                String front = "", key = "", back = "";
+                String front = "", key = "", back = "", schema = "";
                 boolean fF = false, fB = false;
                 for (int i = 0; i < values.length; i++) {
                     String nm = i < names.length ? names[i].trim().toLowerCase(Locale.ROOT) : "";
                     if (nm.equals("frente") || nm.equals("front")) { front = values[i]; fF = true; }
                     else if (nm.equals("verso") || nm.equals("back")) { back = values[i]; fB = true; }
                     else if (nm.equals("tipo") || nm.equals("gabarito")) { key = values[i]; }
+                    else if (nm.equals("esquema") || nm.equals("schema")) { schema = values[i]; }
                 }
                 if (!fF && values.length > 0) front = values[0];
                 if (!fB && values.length > 1) back = values[values.length - 1];
@@ -363,6 +364,7 @@ public class MainActivity extends Activity {
                 o.put("front", front);
                 o.put("key", key);
                 o.put("back", back);
+                o.put("schema", schema);
                 return o.toString();
             } catch (Exception e) {
                 return "ERR:" + e;
