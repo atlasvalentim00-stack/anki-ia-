@@ -111,6 +111,124 @@ public class MainActivity extends Activity {
 
     private static boolean isBt(int t) { return t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == 26 /* BLE_HEADSET */ || t == 27 /* BLE_SPEAKER */; }
 
+
+    /* ---------- voz neural embutida (sherpa-onnx + Piper) ---------- */
+    private static final String[][] NV = {
+        {"faber", "Faber · Brasil"}, {"cadu", "Cadu · Brasil"}, {"jeff", "Jeff · Brasil"},
+        {"edresson", "Edresson · Brasil (mais leve)"}, {"tugao", "Tugão · Portugal"}};
+    private com.k2fsa.sherpa.onnx.OfflineTts ntts;
+    private String nttsId = "";
+    private volatile int nGen = 0;
+    private volatile android.media.AudioTrack nTrack;
+
+    private synchronized com.k2fsa.sherpa.onnx.OfflineTts loadN(String id) throws Exception {
+        if (ntts != null && id.equals(nttsId)) return ntts;
+        if (ntts != null) { try { ntts.free(); } catch (Throwable e) { } ntts = null; }
+        File dd = new File(getFilesDir(), "espeak-ng-data");
+        File ok = new File(dd, ".ok");
+        if (!ok.exists()) { copyAssets("espeak-ng-data", dd); new FileOutputStream(ok).close(); }
+        com.k2fsa.sherpa.onnx.OfflineTtsConfig c = new com.k2fsa.sherpa.onnx.OfflineTtsConfig();
+        com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig v = c.getModel().getVits();
+        v.setModel("voz/" + id + "/model.onnx");
+        v.setTokens("voz/" + id + "/tokens.txt");
+        v.setDataDir(dd.getAbsolutePath());
+        v.setLengthScale(1.05f);
+        c.getModel().setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
+        ntts = new com.k2fsa.sherpa.onnx.OfflineTts(getAssets(), c);
+        nttsId = id;
+        return ntts;
+    }
+
+    private static java.util.List<String> splitN(String t) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        for (String p : t.replace("\n", ". ").split("(?<=[.!?;:])\\s+")) {
+            p = p.trim();
+            while (p.length() > 170) {
+                int k = p.lastIndexOf(',', 170);
+                if (k < 40) k = p.lastIndexOf(' ', 170);
+                if (k < 40) k = 170;
+                out.add(p.substring(0, k + 1).trim());
+                p = p.substring(k + 1).trim();
+            }
+            if (!p.isEmpty()) out.add(p);
+        }
+        return out;
+    }
+
+    private void nStop() {
+        nGen++;
+        android.media.AudioTrack t = nTrack;
+        if (t != null) { try { t.pause(); t.flush(); } catch (Exception e) { } }
+    }
+
+    private void speakNeural(final String text, final int id) {
+        nStop();
+        final int my = nGen;
+        speaking = true;
+        if (!bargeIn) micPause(true);
+        new Thread(() -> {
+            android.media.AudioTrack at = null;
+            Thread cons = null;
+            final java.util.concurrent.ArrayBlockingQueue<short[]> q = new java.util.concurrent.ArrayBlockingQueue<>(3);
+            final short[] POISON = new short[0];
+            boolean failed = false;
+            try {
+                com.k2fsa.sherpa.onnx.OfflineTts tt = loadN(prefs.getString("nvoice", "faber"));
+                final int rate = tt.sampleRate();
+                at = new android.media.AudioTrack.Builder()
+                        .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setBufferSizeInBytes(Math.max(rate * 2, android.media.AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)))
+                        .setTransferMode(android.media.AudioTrack.MODE_STREAM).build();
+                final android.media.AudioTrack fat = at;
+                nTrack = at;
+                at.play();
+                cons = new Thread(() -> {
+                    long written = 0;
+                    try {
+                        while (my == nGen) {
+                            short[] b = q.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS);
+                            if (b == null) continue;
+                            if (b == POISON) break;
+                            for (int o = 0; o < b.length && my == nGen; o += 1600) {
+                                int n = Math.min(1600, b.length - o);
+                                fat.write(b, o, n);
+                                written += n;
+                                double e2 = 0; for (int i = 0; i < n; i++) e2 += (double) b[o + i] * b[o + i];
+                                js("__lvl(" + String.format(Locale.US, "%.3f", Math.min(1.0, Math.sqrt(e2 / n) / 32768.0 * 5.0)) + ")");
+                            }
+                        }
+                        long t0 = System.currentTimeMillis();
+                        while (my == nGen && fat.getPlaybackHeadPosition() < written && System.currentTimeMillis() - t0 < 8000) Thread.sleep(30);
+                    } catch (Exception e) { }
+                });
+                cons.start();
+                for (String sent : splitN(text)) {
+                    if (my != nGen) break;
+                    if (sent.replaceAll("[^\\p{L}\\p{N}]", "").isEmpty()) continue;
+                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, 0, 1.0f);
+                    float[] f = a.getSamples();
+                    short[] pcm = new short[f.length];
+                    for (int i = 0; i < f.length; i++) pcm[i] = (short) Math.max(-32768, Math.min(32767, (int) (f[i] * 32767f)));
+                    while (my == nGen && !q.offer(pcm, 200, java.util.concurrent.TimeUnit.MILLISECONDS)) { }
+                }
+                while (my == nGen && !q.offer(POISON, 200, java.util.concurrent.TimeUnit.MILLISECONDS)) { }
+                cons.join();
+            } catch (Throwable e) {
+                failed = true;
+                diag("Voz neural falhou: " + e.getClass().getSimpleName() + " " + String.valueOf(e.getMessage()));
+            } finally {
+                if (at != null) { try { at.stop(); } catch (Exception e) { } try { at.release(); } catch (Exception e) { } }
+                if (nTrack == at) nTrack = null;
+                js("__lvl(0)");
+                if (my == nGen) { speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); }
+            }
+            if (failed && my == nGen && ttsReady) {
+                runOnUiThread(() -> { speaking = true; tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)); });
+            } else js("__tts(" + id + ")");
+        }).start();
+    }
+
     private void diag(String m) { js("window.__diag&&__diag(" + JSONObject.quote(m) + ")"); }
 
     private void routeBt() {
@@ -672,7 +790,33 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void speakN(final String text, final int id) {
+            stopAi();
+            runOnUiThread(() -> { if (tts != null) tts.stop(); });
+            speakNeural(text, id);
+        }
+
+        @JavascriptInterface
+        public String neuralVoices() {
+            JSONArray a = new JSONArray();
+            try {
+                String cur = prefs.getString("nvoice", "faber");
+                for (String[] v : NV) { JSONObject o = new JSONObject(); o.put("id", v[0]); o.put("label", v[1]); o.put("selected", v[0].equals(cur)); a.put(o); }
+            } catch (Exception e) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface
+        public void setNeural(String id) { prefs.edit().putString("nvoice", id).apply(); }
+
+        @JavascriptInterface
+        public void preloadNeural() {
+            new Thread(() -> { try { loadN(prefs.getString("nvoice", "faber")); } catch (Throwable e) { diag("Voz neural nao carregou: " + e.getClass().getSimpleName() + " " + String.valueOf(e.getMessage())); } }).start();
+        }
+
+        @JavascriptInterface
         public void stopSpeaking() {
+            nStop();
             stopAi();
             runOnUiThread(() -> { if (tts != null) tts.stop(); });
         }

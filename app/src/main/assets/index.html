@@ -276,8 +276,10 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
     <div id="keyMsg" class="mut" style="margin-top:8px"></div></div>
   <div class="hide"><select id="engineSel"></select><button id="btnTtsSet"></button></div>
     <label>Voz</label>
-    <select id="voiceSel"></select>
+    <select id="nvoiceSel"></select>
+    <div id="sysVoiceBox" class="hide"><label>Voz do aparelho</label><select id="voiceSel"></select></div>
     <button id="btnVoice" class="btn">🔊 Testar voz</button>
+    <p class="mut">Vozes neurais embutidas no app, funcionam sem internet. A primeira fala depois de abrir o app pode demorar alguns segundos.</p>
     
 </div>
 </section>
@@ -388,7 +390,9 @@ window.__tts=id=>{const r=cbs["t"+id];if(r){delete cbs["t"+id];r()}};
 const VOICES=["Charon","Orus","Alnilam","Algieba","Iapetus","Umbriel","Fenrir","Puck","Kore","Aoede"];
 function voiceCfg(){return {on:LS("aivoice")!=="0",voice:LS("gvoice2")||"Charon",model:LS("gtts")||"gemini-3.1-flash-tts-preview"}}
 function aiVoiceOK(){return false;/* modo offline */const v=voiceCfg(),k=jget("keys").gemini;return !!(v.on&&k&&A.speakAI)}
+function neuralOn(){return LS("neural")!=="0"}
 function speakNow(text,id){
+  if(neuralOn()){try{A.speakN(String(text).slice(0,3500),id);return}catch(e){}}
   if(aiVoiceOK()){const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice)}
   else A.speak(String(text).slice(0,3500),id);
 }
@@ -940,6 +944,22 @@ $("gvoiceSel").addEventListener("change",()=>{LS("gvoice2",$("gvoiceSel").value)
   await sleep(700);
   done();
 })();
+
+function loadNeural(){
+  let list=[];try{list=JSON.parse(A.neuralVoices())}catch(e){}
+  const sel=$("nvoiceSel");sel.innerHTML="";
+  list.forEach(v=>{const o=document.createElement("option");o.value=v.id;o.textContent=v.label;sel.appendChild(o)});
+  const o=document.createElement("option");o.value="sys";o.textContent="Voz do aparelho (robótica)";sel.appendChild(o);
+  const cur=list.find(v=>v.selected);sel.value=neuralOn()?(cur?cur.id:"faber"):"sys";
+  $("sysVoiceBox").classList.toggle("hide",neuralOn());
+}
+$("nvoiceSel").addEventListener("change",()=>{
+  const v=$("nvoiceSel").value;
+  if(v==="sys"){LS("neural","0");$("sysVoiceBox").classList.remove("hide");A.stopSpeaking();A.speak("Esta é a voz do aparelho.",++seq);return}
+  LS("neural","1");$("sysVoiceBox").classList.add("hide");A.setNeural(v);
+  speakNow("Olá! Eu sou a voz "+$("nvoiceSel").selectedOptions[0].textContent.split(" · ")[0]+". Vamos estudar?",++seq);
+});
+try{loadNeural();if(neuralOn())A.preloadNeural()}catch(e){}
 renderProv();
 loadVoices();loadEngines();
 init();
