@@ -224,14 +224,7 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
     <label>Voz do aparelho</label>
     <select id="voiceSel"></select>
     <button id="btnVoice" class="btn">🔊 Testar voz</button>
-    <label>Áudio offline (voz da IA salva no aparelho)</label>
-    <select id="syncDeck"></select>
-    <button id="btnSync" class="btn grad">🔄 Sincronizar áudio com a IA</button>
-    <button id="btnSyncStop" class="btn hide">⏹ Parar</button>
-    <div class="prog" style="margin-top:10px"><i id="syncBar"></i></div>
-    <div id="syncMsg" class="mut" style="margin-top:8px"></div>
-    <div id="audioList" class="mut" style="margin-top:8px"></div>
-    <button id="btnClearAudio" class="btn">🗑 Apagar áudio salvo</button>
+    
     <div id="provBox"></div>
     <button id="btnKey" class="btn">Salvar</button>
     <div id="keyMsg" class="mut" style="margin-top:8px"></div>
@@ -711,65 +704,6 @@ function conn(){
 })();
 
 
-/* ---------- sincronizar áudio (offline) ---------- */
-let syncing=false,syncStop=false;
-const smsg=t=>{$("syncMsg").textContent=t};
-const fmtMB=b=>(b/1048576).toFixed(b>10485760?0:1)+" MB";
-function fillSyncDecks(list){const sd=$("syncDeck"),cur=sd.value;sd.innerHTML='<option value="*">Todos os decks</option>';list.forEach(d=>{const o=document.createElement("option");o.value=d.name;o.textContent=d.name;sd.appendChild(o)});if(cur)sd.value=cur}
-function refreshAudioList(){
-  const box=$("audioList");let st=[];try{if(typeof A.audioStats==="function")st=JSON.parse(A.audioStats())}catch(e){}
-  if(!st.length){box.textContent="Nenhum áudio salvo ainda.";return}
-  const cv=voiceCfg().voice.replace(/[^A-Za-z0-9]/g,"");box.innerHTML="";
-  const h=document.createElement("div");h.textContent="IA com voz salva no aparelho:";box.appendChild(h);
-  st.forEach(x=>{const d=document.createElement("div");d.textContent=`✔ Gemini · voz ${x.voice}${x.voice===cv?" (a atual)":""} — ${x.n} frases · ${fmtMB(x.bytes)}`;box.appendChild(d)});
-  const n=document.createElement("div");n.textContent="As outras IAs (Groq, OpenRouter, Mistral) só conversam por texto e não têm voz própria.";n.style.marginTop="4px";box.appendChild(n);
-}
-function syncOne(t,key,v){return new Promise(res=>{const id=++seq;cbs["s"+id]=res;A.syncOne(id,t,key,v.model,v.voice);setTimeout(()=>{if(cbs["s"+id]){delete cbs["s"+id];res("err")}},90000)})}
-window.__syncOne=(id,code)=>{const r=cbs["s"+id];if(r){delete cbs["s"+id];r(code)}};
-async function syncAudio(){
-  if(syncing)return;
-  const key=jget("keys").gemini;
-  if(!key){smsg("Cole a chave do Gemini e toque em Salvar antes de sincronizar.");return}
-  let on=false;try{on=A.online()}catch(e){}
-  if(!on){smsg("Sem internet. Conecte-se para sincronizar.");return}
-  const v=voiceCfg();
-  syncing=true;syncStop=false;$("btnSync").classList.add("hide");$("btnSyncStop").classList.remove("hide");try{A.keepAwake(true)}catch(e){}
-  try{
-    smsg("Lendo os cards do Anki…");await sleep(50);
-    const sel=$("syncDeck").value;
-    const search=sel==="*"?"deck:*":'deck:"'+sel.replace(/"/g,'\\"')+'"';
-    const n=A.notesLoad(search);
-    if(n<0){smsg("Não consegui ler os cards. Confira se a API do AnkiDroid está ativada.");return}
-    const texts=new Set(FIXED);
-    for(let o=0;o<n;o+=100){const page=JSON.parse(A.notesPage(o,100));for(const raw of page){const c=cleanCard(raw);[qOf(c),ansOf(c)].forEach(sg=>chunks(sg).forEach(x=>{if(x&&x.trim())texts.add(x)}))}}
-    const list=[...texts];let done=0;
-    for(const t of list){
-      if(syncStop)break;
-      let tries=0,res;
-      while(true){
-        res=await syncOne(t,key,v);
-        if(res==="429"&&tries<3){tries++;for(let s=65;s>0&&!syncStop;s--){smsg(`Limite do Gemini atingido. Retomando em ${s}s…`);await sleep(1000)}if(syncStop)break;continue}
-        if(res==="err"&&tries<2){tries++;await sleep(3000);continue}
-        break;
-      }
-      if(syncStop)break;
-      if(res==="auth"){smsg("A chave do Gemini foi recusada. Confira em Salvar.");break}
-      if(res==="429"){smsg(`Cota gratuita do Gemini esgotada por agora. ${done} de ${list.length} frases prontas. Toque em Sincronizar de novo mais tarde: o que já foi salvo continua valendo.`);break}
-      if(res==="err"){smsg(`Falha de rede ou do Gemini. ${done} de ${list.length} frases prontas. Toque em Sincronizar para continuar de onde parou.`);break}
-      done++;$("syncBar").style.width=(done/list.length*100)+"%";
-      smsg(`Salvando áudio… ${done}/${list.length} frases (${n} cards)`);
-      if(res==="ok")await sleep(700);
-      if(done===list.length)smsg(`Pronto! ${list.length} frases salvas. O app já funciona offline com a voz ${v.voice}.`);
-    }
-    if(syncStop)smsg(`Parado. ${done} de ${list.length} frases salvas.`);
-  }finally{syncing=false;try{A.keepAwake(false)}catch(e){}$("btnSync").classList.remove("hide");$("btnSyncStop").classList.add("hide");refreshAudioList()}
-}
-$("btnSync").addEventListener("click",syncAudio);
-$("btnSyncStop").addEventListener("click",()=>{syncStop=true});
-let clrArm=0;
-$("btnClearAudio").addEventListener("click",()=>{if(syncing)return;const b=$("btnClearAudio");if(!clrArm){clrArm=1;b.textContent="Toque de novo para confirmar";setTimeout(()=>{clrArm=0;b.textContent="🗑 Apagar áudio salvo"},4000);return}clrArm=0;b.textContent="🗑 Apagar áudio salvo";const n=A.clearAudio();smsg(n+" arquivos apagados.");$("syncBar").style.width="0";refreshAudioList()});
-refreshAudioList();
-
 /* ---------- início ---------- */
 function loadDecks(keepMsg){
   const raw=A.decks();
@@ -779,7 +713,6 @@ function loadDecks(keepMsg){
     return;
   }
   const list=JSON.parse(raw);
-  try{fillSyncDecks(list)}catch(e){}
   const sel=$("deck");sel.innerHTML="";
   for(const d of list){
     let c=[];try{c=JSON.parse(d.counts)}catch(e){}
