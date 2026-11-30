@@ -114,14 +114,20 @@ public class MainActivity extends Activity {
     private void routeBt() {
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
-            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                if (checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED) {
-                    for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices())
-                        if (isBt(d.getType())) { am.setCommunicationDevice(d); break; }
-                } else js("window.__micInfo&&__micInfo('Permita Bluetooth para usar o microfone do fone')");
+            boolean has = false;
+            for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) if (isBt(d.getType())) has = true;
+            if (has) {
+                am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    if (checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED) {
+                        for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices())
+                            if (isBt(d.getType())) { am.setCommunicationDevice(d); break; }
+                    } else js("window.__micInfo&&__micInfo('Permita Bluetooth para usar o microfone do fone')");
+                }
+                if (am.isBluetoothScoAvailableOffCall()) { am.startBluetoothSco(); am.setBluetoothScoOn(true); }
+            } else {
+                am.setMode(android.media.AudioManager.MODE_NORMAL);
             }
-            if (am.isBluetoothScoAvailableOffCall()) { am.startBluetoothSco(); am.setBluetoothScoOn(true); }
         } catch (Exception e) { }
         for (int d : new int[]{1500, 4000, 8000}) mh.postDelayed(() -> { if (voskReady) startRec(); }, d);
     }
@@ -232,6 +238,7 @@ public class MainActivity extends Activity {
             @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(android.view.View.VISIBLE); }
         };
         setContentView(web);
+        try { ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).setMode(android.media.AudioManager.MODE_NORMAL); } catch (Exception e) { }
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
