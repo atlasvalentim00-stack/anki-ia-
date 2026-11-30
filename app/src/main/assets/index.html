@@ -638,10 +638,15 @@ function conn(){
   const spr=document.createElement("canvas");spr.width=spr.height=32;{const g=spr.getContext("2d"),gr=g.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,"rgba(255,255,255,1)");gr.addColorStop(.25,"rgba(255,255,255,.45)");gr.addColorStop(1,"rgba(255,255,255,0)");g.fillStyle=gr;g.fillRect(0,0,32,32)}
   const tint=document.createElement("canvas");tint.width=tint.height=32;const tg=tint.getContext("2d");let tintKey="";
   function mkTint(c){const k=c.join();if(k===tintKey)return;tintKey=k;tg.clearRect(0,0,32,32);tg.globalCompositeOperation="source-over";tg.drawImage(spr,0,0);tg.globalCompositeOperation="source-in";tg.fillStyle=`rgb(${c[0]},${c[1]},${c[2]})`;tg.fillRect(0,0,32,32)}
+  function hsl(h,sa,l){h/=360;const f=n=>{const k=(n+h*12)%12,a=sa*Math.min(l,1-l);return l-a*Math.max(-1,Math.min(k-3,9-k,1))};return [Math.round(f(0)*255),Math.round(f(8)*255),Math.round(f(4)*255)]}
+  const ADJ=Array.from({length:N},()=>[]);LK.forEach((l,k)=>{ADJ[l[0]].push([l[1],k]);ADJ[l[1]].push([l[0],k])});
+  const flash=new Float32Array(N);let pulses=[],spawnAcc=0;
+  const tint2=document.createElement("canvas");tint2.width=tint2.height=32;const tg2=tint2.getContext("2d");let tintKey2="";
+  function mkTint2(c){const k=c.join();if(k===tintKey2)return;tintKey2=k;tg2.clearRect(0,0,32,32);tg2.globalCompositeOperation="source-over";tg2.drawImage(spr,0,0);tg2.globalCompositeOperation="source-in";tg2.fillStyle=`rgb(${c[0]},${c[1]},${c[2]})`;tg2.fillRect(0,0,32,32)}
   function hex(h){h=(h||"#9fd8e8").replace("#","");if(h.length===3)h=h.split("").map(x=>x+x).join("");const n=parseInt(h,16);return isNaN(n)?[159,216,232]:[(n>>16)&255,(n>>8)&255,n&255]}
   function palette(){const b=hex(LS("uicolor")||"#9fd8e8");return {idle:b,listen:b,speak:b,think:[232,196,138]}}
   const TXT={idle:"pronto",listen:"ouvindo",speak:"falando",think:"pensando"};
-  let last=performance.now(),L=0,Ls=0,rot=0,cur=[159,216,232],pal=palette(),lastP=0,shown="",rings=[],lastRing=0,prevT=0,real=0,realAt=0;
+  let last=performance.now(),L=0,Ls=0,rot=0,cur=[159,216,232],cur2=[255,255,255],pal=palette(),lastP=0,shown="",rings=[],lastRing=0,prevT=0,real=0,realAt=0;
   window.__lvl=v=>{real=+v||0;realAt=performance.now()};
   window.__uiColor=()=>{pal=palette()};
   function state(){const c=(document.getElementById("orb")||{}).className||"";return c.indexOf("speak")>=0?"speak":c.indexOf("listen")>=0?"listen":c.indexOf("think")>=0?"think":"idle"}
@@ -659,9 +664,14 @@ function conn(){
     L+=(target-L)*Math.min(1,dt*(target>L?7:3));
     Ls+=(L-Ls)*Math.min(1,dt*2);
     rot+=dt*(.12+Ls*.35+(st==="think"?.5:0));
-    const tc=pal[st];for(let k=0;k<3;k++)cur[k]+=(tc[k]-cur[k])*Math.min(1,dt*3);
-    const c=cur.map(Math.round);mkTint(c);const col=a=>`rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
-    const stt=TXT[st];if(stt!==shown){shown=stt;const e=document.getElementById("stateTxt");if(e){e.textContent=stt;e.parentNode.style.color=col(.95)}}
+    let tcol,tcol2;
+    if(st==="speak"){const h=195+100*(.5+.5*Math.sin(t*.6+L*2.2));tcol=hsl(h,.78,Math.min(.8,.62+L*.1));tcol2=hsl((h+55)%360,.85,.68)}
+    else if(st==="think"){tcol=pal.think;tcol2=[255,236,190]}
+    else if(st==="listen"){tcol=[110,231,183];tcol2=[200,255,235]}
+    else{tcol=pal.idle;tcol2=[255,255,255]}
+    const sp=Math.min(1,dt*(st==="speak"?7:3));for(let k=0;k<3;k++){cur[k]+=(tcol[k]-cur[k])*sp;cur2[k]+=(tcol2[k]-cur2[k])*sp}
+    const c=cur.map(Math.round),c2=cur2.map(Math.round);mkTint(c);mkTint2(c2);const col=a=>`rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`,col2=a=>`rgba(${c2[0]},${c2[1]},${c2[2]},${a.toFixed(3)})`;
+    const stt=TXT[st];const se=document.getElementById("stateTxt");if(se){if(stt!==shown){shown=stt;se.textContent=stt}se.parentNode.style.color=col(.95)}
     // anéis de sílaba
     if(st==="speak"&&L-prevT>.14&&t-lastRing>.11){rings.push(t);lastRing=t}
     prevT=L*.6+prevT*.4;
@@ -687,10 +697,22 @@ function conn(){
       if(dz>.55){const sz=(3+dz*5.5)*a[3]*(1+Ls*.4);ctx.globalAlpha=Math.min(1,al*.7);ctx.drawImage(tint,a[0]-sz/2,a[1]-sz/2,sz,sz)}
       else{ctx.globalAlpha=al*.8;ctx.fillStyle=col(1);const s=.8+dz*1.2;ctx.fillRect(a[0]-s/2,a[1]-s/2,s,s)}}
     ctx.globalAlpha=1;
+    // sinais que viajam pela rede (neurônios disparando)
+    const rate=st==="speak"?6+34*L:st==="think"?24:st==="listen"?7:1.6;spawnAcc+=rate*dt;
+    while(spawnAcc>=1){spawnAcc--;if(pulses.length>=80)break;let i=0,tr=0;do{i=(Math.random()*N)|0;tr++}while(pr[i][2]<-.2&&tr<8);const a=ADJ[i][(Math.random()*ADJ[i].length)|0];if(a)pulses.push({f:i,to:a[0],t:0,sp:1.1+Math.random()*1.8})}
+    const np=[];
+    for(const q of pulses){q.t+=dt*q.sp;
+      if(q.t>=1){flash[q.to]=1;if(Math.random()<(st==="think"?.75:.5)&&pulses.length+np.length<80){const ad=ADJ[q.to].filter(x=>x[0]!==q.f);if(ad.length){const a=ad[(Math.random()*ad.length)|0];np.push({f:q.to,to:a[0],t:0,sp:1.1+Math.random()*1.8})}}continue}
+      const A0=pr[q.f],B0=pr[q.to],z=(A0[2]+B0[2])/2;if(z<-.35){np.push(q);continue}
+      const x=A0[0]+(B0[0]-A0[0])*q.t,y=A0[1]+(B0[1]-A0[1])*q.t,al=.5+.5*(z+1)/2;
+      ctx.globalAlpha=al*.9;ctx.drawImage(tint2,x-7,y-7,14,14);ctx.globalAlpha=al;ctx.fillStyle="#fff";ctx.fillRect(x-1,y-1,2,2);np.push(q)}
+    pulses=np;
+    for(let i=0;i<N;i++){const f=flash[i];if(f>.03){const a=pr[i];if(a[2]>-.3){const sz=8+f*18;ctx.globalAlpha=Math.min(1,f*.9);ctx.drawImage(tint2,a[0]-sz/2,a[1]-sz/2,sz,sz)}flash[i]=f*Math.exp(-dt*3.2)}else flash[i]=0}
+    ctx.globalAlpha=1;
     // órbita fina
-    ctx.save();ctx.translate(cx,cy);ctx.rotate(rot*.6);ctx.scale(1,.28);ctx.beginPath();ctx.arc(0,0,R*1.38,0,6.283);ctx.strokeStyle=col(.14);ctx.lineWidth=.8;ctx.stroke();ctx.beginPath();ctx.arc(0,0,R*1.38,rot*2,rot*2+.9);ctx.strokeStyle=col(.55);ctx.stroke();ctx.restore();
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(rot*.6);ctx.scale(1,.28);ctx.beginPath();ctx.arc(0,0,R*1.38,0,6.283);ctx.strokeStyle=col(.14);ctx.lineWidth=.8;ctx.stroke();ctx.beginPath();ctx.arc(0,0,R*1.38,rot*2,rot*2+.9);ctx.strokeStyle=col2(.7);ctx.stroke();ctx.restore();
     // anéis suaves
-    for(const r of rings){const k=(t-r)/1.6,e=1-Math.pow(1-k,2);ctx.beginPath();ctx.arc(cx,cy,R*(.15+e*1.05),0,6.283);ctx.strokeStyle=col((1-k)*.28);ctx.lineWidth=1;ctx.stroke()}
+    for(const r of rings){const k=(t-r)/1.6,e=1-Math.pow(1-k,2);ctx.beginPath();ctx.arc(cx,cy,R*(.15+e*1.05),0,6.283);ctx.strokeStyle=col2((1-k)*.45);ctx.lineWidth=1.2;ctx.stroke()}
     // núcleo luminoso
     const cr=R*(.16+Ls*.22);g=ctx.createRadialGradient(cx,cy,0,cx,cy,cr*2.2);g.addColorStop(0,"rgba(255,255,255,"+(.55+Ls*.4).toFixed(2)+")");g.addColorStop(.3,col(.35+Ls*.3));g.addColorStop(1,col(0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,cr*2.2,0,6.283);ctx.fill();
     ctx.globalCompositeOperation="source-over";
