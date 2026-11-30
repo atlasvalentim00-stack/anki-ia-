@@ -190,33 +190,60 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
 .chip,.g{border-radius:99px;font-family:inherit;font-weight:400;font-size:11px;letter-spacing:2px;background:none}
 .typed summary{font-family:inherit;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--mut)}
 .dock{background:linear-gradient(180deg,transparent,#05080b 40%)}
+
+.menuBtn{display:flex;align-items:center;gap:16px;width:100%;text-align:left;font:inherit;color:var(--fg);background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:20px 18px;margin:0 0 14px}
+.menuBtn:active{transform:scale(.98);border-color:var(--a2)}
+.menuBtn .mi{font-size:26px;width:40px;text-align:center}
+.menuBtn b{display:block;font-weight:400;font-size:17px;letter-spacing:.5px}
+.menuBtn small{display:block;color:var(--mut);font-size:12px;margin-top:3px;letter-spacing:.5px}
+.backBtn{font:inherit;background:none;border:0;color:var(--a2);font-size:13px;letter-spacing:2px;text-transform:uppercase;padding:6px 0;margin:0 0 6px}
+.vt{font-weight:300;letter-spacing:3px;text-transform:uppercase;font-size:14px;color:var(--mut);margin:6px 0 14px}
+.avatar{width:84px;height:84px;border-radius:50%;margin:6px auto 0;display:flex;align-items:center;justify-content:center;font-size:28px;letter-spacing:2px;border:1px solid var(--a2);color:var(--a2);box-shadow:0 0 24px rgba(34,211,238,.25)}
+.btn.wa{background:#25d366;border:0;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;margin-top:18px}
+.ints{display:flex;gap:6px;margin-top:8px}
+.ints:empty{display:none}
+.ints div{flex:1;text-align:center;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:6px 2px;font-size:11px;letter-spacing:.5px;color:var(--mut)}
+.ints b{display:block;font-weight:500;font-size:14px;color:var(--fg);margin-top:2px}
+.ints .e b{color:#ff7b7b}.ints .d b{color:#ffb26b}.ints .m b{color:#7fd6a2}.ints .f b{color:#67e8f9}
+body.study{overflow:hidden;height:100vh;height:100dvh}
+body.study main{height:100vh;height:100dvh;padding:8px 14px;box-sizing:border-box;overflow:hidden}
+body.study #vStudy{height:100%;min-height:0!important;gap:6px;display:flex;flex-direction:column}
+body.study #vStudy .hud{min-height:0;overflow:hidden;padding:10px 14px}
+body.study #qBox{flex:0 1 auto;max-height:26%;display:flex;flex-direction:column}
+body.study #sFront{flex:1;min-height:0;overflow:hidden}
+body.study #sAnsBox{flex:1 1 0;display:flex;flex-direction:column;min-height:0}
+body.study #sAns{flex:0 1 auto;max-height:55%;overflow:hidden;min-height:0}
+body.study #sSchemaBox{flex:1 1 0;min-height:50px;display:flex;flex-direction:column;margin-top:6px}
+body.study #sSchema{flex:1;min-height:0;max-height:none;height:100%}
+body.study #sLog{display:none}
+body.study .reactor{flex:0 0 auto}
+body.study .orb{height:19vh!important;width:19vh!important;min-height:120px!important;max-height:170px!important;min-width:120px!important}
+body.study #mainLbl{display:none}
+body.study #eq{height:26px;margin:0}
+body.study #sAns{flex:0 0 auto;max-height:42%}
+body.study #sSchemaBox{flex:1 1 0;min-height:0}
 </style>
 </head>
 <body>
 <main>
-<section id="vHome">
-  <div class="top"><div class="logo">🎧</div><div><h1>Anki por Voz</h1><span id="hConn" class="pill"></span></div></div>
-  <div class="card glass">
-    <div id="hMsg" class="msg"></div>
-    <button id="btnPerm" class="btn grad hide">Permitir AnkiDroid e microfone</button>
-    <div id="homeBody" class="hide">
-      <label>Deck</label>
-      <select id="deck"></select>
-      <label>Cards por sessão</label>
-      <input id="nSess" type="number" min="1" max="200" value="20">
-      <button id="btnStart" class="btn grad big">🎙 Começar</button>
-      <button id="btnReload" class="btn">Atualizar decks</button>
-    </div>
-  </div>
-  <details class="card glass">
-    <summary>⚙️ Configurações</summary>
+<section id="vMenu">
+  <div class="top"><div class="logo">🎧</div><div><h1>Anki por Voz</h1><span class="pill">100% offline</span></div></div>
+  <button class="menuBtn" data-go="vHome"><span class="mi">🎙</span><span><b>Resolução de questões</b><small>Estudar seus cards por voz</small></span></button>
+  <button class="menuBtn" data-go="vSettings"><span class="mi">⚙️</span><span><b>Configurações</b><small>Voz, cor, microfone</small></span></button>
+  <button class="menuBtn" data-go="vInfo"><span class="mi">👤</span><span><b>Informações do criador</b><small>Leonardo Valentim</small></span></button>
+</section>
+
+<section id="vSettings" class="hide">
+  <button class="backBtn" data-go="vMenu">← Menu</button>
+  <h2 class="vt">Configurações</h2>
+<div class="card glass">
     <p class="mut">O app funciona 100% offline, como o Anki por áudio: lê a pergunta, você diz "pode", ele lê a resposta e você diz a nota.</p>
     <label>Interromper enquanto ele fala</label>
     <select id="bargeSel"><option value="1">Sim (use fone de ouvido)</option><option value="0">Não, esperar ele terminar</option></select>
     <label>Cor da interface</label>
     <input id="uiColor" type="color" value="#9fd8e8" style="height:46px;padding:4px">
     <label>Início</label>
-    <select id="autoSel"><option value="1">Começar sozinho ao abrir o app</option><option value="0">Esperar eu tocar em Começar</option></select>
+    <select id="autoSel"><option value="0">Mostrar o menu ao abrir o app</option><option value="1">Começar a estudar sozinho ao abrir</option></select>
     <div class="hide"><label>Tipo de voz</label>
     <select id="aivoiceSel"><option value="1">Natural (Gemini): mais humana, precisa da chave do Gemini</option><option value="0">Voz do aparelho</option></select>
     <label>Voz natural</label>
@@ -231,7 +258,36 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
     <select id="voiceSel"></select>
     <button id="btnVoice" class="btn">🔊 Testar voz</button>
     <p class="mut">Para uma voz humana 100% offline, instale um motor de voz neural e baixe a voz em português (Brasil): SherpaTTS (F-Droid) ou VoxSherpa TTS (Google Play). Depois escolha o motor aqui e toque em Testar voz.</p>
-  </details>
+</div>
+</section>
+
+<section id="vInfo" class="hide">
+  <button class="backBtn" data-go="vMenu">← Menu</button>
+  <h2 class="vt">Informações do criador</h2>
+  <div class="card glass" style="text-align:center">
+    <div class="avatar">LV</div>
+    <h3 style="margin:10px 0 2px;font-weight:400;letter-spacing:1px">Leonardo Valentim</h3>
+    <p class="mut">Criador do Anki por Voz</p>
+    <button id="btnWa" class="btn wa"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="#fff" d="M16.0 3C9.4 3 4.1 8.3 4.1 14.8c0 2.3.7 4.5 1.9 6.3L4 28l7.1-1.9c1.8 1 3.8 1.5 5.9 1.5 6.6 0 11.9-5.3 11.9-11.8S22.6 3 16 3zm0 21.6c-1.8 0-3.6-.5-5.1-1.4l-.4-.2-4.2 1.1 1.1-4.1-.3-.4a9.7 9.7 0 0 1-1.5-5.1C5.6 9.9 10.3 5.3 16 5.3s10.4 4.6 10.4 9.5-4.7 9.8-10.4 9.8zm5.7-7.3c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.3-.5-2.5-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6l.5-.6c.2-.2.2-.3.3-.5.1-.2.1-.4 0-.5l-1-2.3c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1.1 1.1-1.1 2.6s1.1 3 1.3 3.2c.2.2 2.2 3.4 5.4 4.7 3.2 1.3 3.2.9 3.8.8.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg> Conversar no WhatsApp</button>
+    <p class="mut" style="margin-top:10px">Toque no ícone para abrir uma conversa comigo.</p>
+  </div>
+</section>
+
+<section id="vHome" class="hide">
+  <button class="backBtn" data-go="vMenu">← Menu</button>
+  <div class="top"><div class="logo">🎧</div><div><h1>Resolução de questões</h1><span id="hConn" class="pill"></span></div></div>
+  <div class="card glass">
+    <div id="hMsg" class="msg"></div>
+    <button id="btnPerm" class="btn grad hide">Permitir AnkiDroid e microfone</button>
+    <div id="homeBody" class="hide">
+      <label>Deck</label>
+      <select id="deck"></select>
+      <label>Cards por sessão</label>
+      <input id="nSess" type="number" min="1" max="200" value="20">
+      <button id="btnStart" class="btn grad big">🎙 Começar</button>
+      <button id="btnReload" class="btn">Atualizar decks</button>
+    </div>
+  </div>
 </section>
 
 <section id="vStudy" class="hide">
@@ -241,8 +297,8 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
   <div class="stline"><i class="dot"></i><span id="stateTxt">PRONTO</span></div>
   <canvas id="eq"></canvas>
   <div id="mainLbl">Toque para falar</div>
-  <div class="hud"><div class="hl">PERGUNTA</div><div class="front" id="sFront"></div></div>
-  <div class="hud" id="sAnsBox"><div class="hl">RESPOSTA</div><div id="sVerdict"></div><div id="sAns" class="wait">Aguardando você responder ou dizer "pode"…</div><div id="sSchemaBox" class="hide"><div class="hl">ESQUEMA</div><iframe id="sSchema" sandbox="allow-same-origin" scrolling="yes"></iframe></div></div>
+  <div class="hud" id="qBox"><div class="hl">PERGUNTA</div><div class="front" id="sFront"></div></div>
+  <div class="hud" id="sAnsBox"><div class="hl">RESPOSTA</div><div id="sVerdict"></div><div id="sAns" class="wait">Aguardando você responder ou dizer "pode"…</div><div id="sInt" class="ints"></div><div id="sSchemaBox" class="hide"><div class="hl">ESQUEMA</div><iframe id="sSchema" sandbox="allow-same-origin" scrolling="yes"></iframe></div></div>
   <div id="sLog" class="chat"></div>
   <div class="status" id="sStatus"></div>
   <div class="dock">
@@ -455,6 +511,30 @@ function easeOf(g,buttons){
   return {facil:4,medio:3,dificil:2,errei:1}[g];
 }
 
+
+/* ---------- navegação ---------- */
+function showView(id){
+  ["vMenu","vHome","vSettings","vInfo","vStudy"].forEach(v=>$(v).classList.toggle("hide",v!==id));
+  document.body.classList.toggle("study",id==="vStudy");
+  window.scrollTo(0,0);
+}
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.go)));
+$("btnWa").addEventListener("click",()=>{
+  const u="https://wa.me/5521969814421?text="+encodeURIComponent("Olá Leonardo, vim pelo app Anki por Voz!");
+  try{A.openUrl(u)}catch(e){window.open(u)}
+});
+function fit(el,box,max,min){
+  if(!el||!box)return;let z=max;el.style.fontSize=z+"px";
+  let g=0;while(g++<30&&z>min&&(box.scrollHeight>box.clientHeight+1||el.scrollHeight>el.clientHeight+1)){z-=1;el.style.fontSize=z+"px"}
+}
+function fitAll(){if(!document.body.classList.contains("study"))return;fit($("sFront"),$("qBox"),20,11);fit($("sAns"),$("sAns"),18,10)}
+["sFront","sAns"].forEach(i=>new MutationObserver(()=>requestAnimationFrame(fitAll)).observe($(i),{childList:true,characterData:true,subtree:true}));
+window.addEventListener("resize",fitAll);
+const LBL={errei:"Errei",dificil:"Difícil",medio:"Médio",facil:"Fácil"};
+function showInts(c){
+  const t=c.times||[];if(!t.length){$("sInt").innerHTML="";return}
+  $("sInt").innerHTML=["errei","dificil","medio","facil"].map(g=>{const v=t[(easeOf(g,c.buttons)||1)-1];return `<div class="${g[0]}">${LBL[g]}<b>${v||"—"}</b></div>`}).join("");
+}
 /* ---------- sessão ---------- */
 let S=null,pendingResolve=null;
 function setStatus(t,pulse){$("sStatus").textContent=t;$("sStatus").classList.toggle("pulse",!!pulse)}
@@ -497,14 +577,14 @@ async function runCard(c){
   const q=qOf(c);
   const gp="Como foi?";
   $("sFront").textContent=c.front;$("sLog").innerHTML="";
-  $("sVerdict").innerHTML="";$("sAns").className="wait";$("sAns").textContent='Aguardando você responder ou dizer "pode"…';showSchema("");
+  $("sVerdict").innerHTML="";$("sInt").innerHTML="";$("sAns").className="wait";$("sAns").textContent='Aguardando você responder ou dizer "pode"…';showSchema("");
   $("sProg").textContent=`Card ${S.done+1}/${S.max}`;setOrb("idle");$("mainLbl").textContent="Toque para falar";$("sBar").style.width=(S.done/S.max*100)+"%";
   setMode(!aiAvailable());
   const hist=[];let revealed=false,empties=0;
   function showAns(){
     revealed=true;
     if(c.key){const v=kv||(norm(c.key).includes("err")?"errado":"certo");$("sVerdict").innerHTML=`<span class="vd ${v==="certo"?"c":"e"}">${v==="certo"?"Certo":"Errado"}</span>`+(S.got?`<span class="vres">${S.got}</span>`:"")}
-    $("sAns").className="said";$("sAns").textContent=ansText;
+    $("sAns").className="said";$("sAns").textContent=ansText;showInts(c);
     showSchema(c.schema);
   }
   setStatus("Lendo o card…",true);
@@ -570,7 +650,7 @@ async function session(auto){
   try{A.session(true)}catch(e){}
   S={stop:false,done:0,max:n,skip:new Set(),pre:null,off:true,noMic:false,warn:"",deck:deckId};
   warmFixed();
-  $("vHome").classList.add("hide");$("vStudy").classList.remove("hide");
+  showView("vStudy");
   let reason="";
   if(auto){setOrb("speak");await say("Sistemas online. Vamos estudar.")}
   while(!S.stop&&S.done<S.max){
@@ -586,7 +666,7 @@ async function session(auto){
   }
   A.stopSpeaking();cancelListen();
   const feitos=S.done,warn=S.warn;S=null;try{A.micOff();A.session(false)}catch(e){}
-  $("vStudy").classList.add("hide");$("vHome").classList.remove("hide");
+  showView("vHome");
   $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(warn?"\n"+warn:"");
   loadDecks(true);
   if(!reason)say("Sessão concluída. Bom trabalho.");
@@ -603,7 +683,7 @@ $("bStop").addEventListener("click",()=>send("pare"));
 function sendTyped(){const v=$("typed").value.trim();if(!v||!S)return;$("typed").value="";send(v)}
 $("bSend").addEventListener("click",sendTyped);
 $("typed").addEventListener("keydown",e=>{if(e.key==="Enter")sendTyped()});
-window.__back=()=>{if(S){S.stop=true;send("encerrar")}};
+window.__back=()=>{if(S){S.stop=true;send("encerrar");return}if(!$("vMenu").classList.contains("hide")){try{A.minimize()}catch(e){}return}showView("vMenu")};
 
 /* ---------- configurações das IAs ---------- */
 function renderProv(){
@@ -761,7 +841,7 @@ function init(){
   }else{
     $("btnPerm").classList.add("hide");loadDecks(false);
     const d=LS("deck");
-    if(!S&&d&&LS("auto")!=="0"&&[...$("deck").options].some(o=>o.value===d)){$("deck").value=d;setTimeout(()=>{if(!S)session(true)},1200)}
+    if(!S&&d&&LS("auto2")==="1"&&[...$("deck").options].some(o=>o.value===d)){$("deck").value=d;setTimeout(()=>{if(!S)session(true)},1200)}
   }
 }
 window.__perm=()=>init();
@@ -784,8 +864,8 @@ $("voiceSel").addEventListener("change",()=>{A.setVoice($("voiceSel").value);A.s
 $("engineSel").addEventListener("change",()=>A.setEngine($("engineSel").value));
 $("btnTtsSet").addEventListener("click",()=>A.openTtsSettings());
 $("btnVoice").addEventListener("click",()=>speakNow("Oi! Eu sou a sua IA do Anki. Vamos estudar juntos?",++seq));
-$("autoSel").value=LS("auto")==="0"?"0":"1";
-$("autoSel").addEventListener("change",()=>LS("auto",$("autoSel").value));
+$("autoSel").value=LS("auto2")==="1"?"1":"0";
+$("autoSel").addEventListener("change",()=>LS("auto2",$("autoSel").value));
 $("aivoiceSel").value=LS("aivoice")==="0"?"0":"1";
 $("aivoiceSel").addEventListener("change",()=>LS("aivoice",$("aivoiceSel").value));
 $("bargeSel").value=LS("bargeV2")||"0";try{A.setBarge(bargeOn())}catch(e){}$("bargeSel").addEventListener("change",()=>{LS("bargeV2",$("bargeSel").value);try{A.setBarge(bargeOn())}catch(e){}});

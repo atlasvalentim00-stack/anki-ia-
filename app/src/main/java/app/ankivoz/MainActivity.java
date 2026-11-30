@@ -158,10 +158,17 @@ public class MainActivity extends Activity {
                 js("window.__micInfo&&__micInfo('" + (bt != null ? "Microfone: fone Bluetooth" : "Microfone: celular (entradas: " + types(am) + ")") + "')");
                 ar.startRecording();
                 short[] buf = new short[2000];
+                final float cap = bt != null ? 6f : 3f;
+                float lvl = 1500f;
                 while (recRun) {
                     int n = ar.read(buf, 0, buf.length);
                     if (n <= 0) continue;
                     if (micPaused) continue;
+                    int pk = 0;
+                    for (int i = 0; i < n; i++) { int a = Math.abs((int) buf[i]); if (a > pk) pk = a; }
+                    lvl = Math.max(pk, lvl * 0.985f);
+                    float g = Math.max(1.3f, Math.min(cap, 9000f / Math.max(lvl, 300f)));
+                    for (int i = 0; i < n; i++) { int v = (int) (buf[i] * g); buf[i] = (short) Math.max(-32768, Math.min(32767, v)); }
                     org.vosk.Recognizer r = vrec;
                     if (r == null) continue;
                     if (needReset) { needReset = false; try { r.reset(); } catch (Exception e) { } }
@@ -541,12 +548,14 @@ public class MainActivity extends Activity {
             try {
                 long noteId = -1;
                 int ord = 0, buttons = 4;
+                String times = "[]";
                 try (Cursor c = getContentResolver().query(Uri.parse(AUTH + "/schedule"), null,
                         "limit=?, deckID=?", new String[]{"30", deckId}, null)) {
                     if (c == null) return "ERR:sem resposta do AnkiDroid";
                     int iN = c.getColumnIndexOrThrow("note_id");
                     int iO = c.getColumnIndexOrThrow("ord");
                     int iB = c.getColumnIndex("button_count");
+                    int iT = c.getColumnIndex("next_review_times");
                     while (c.moveToNext()) {
                         long n = c.getLong(iN);
                         int o = c.getInt(iO);
@@ -554,6 +563,7 @@ public class MainActivity extends Activity {
                         noteId = n;
                         ord = o;
                         buttons = iB >= 0 ? c.getInt(iB) : 4;
+                        if (iT >= 0) { String tt = c.getString(iT); if (tt != null && tt.startsWith("[")) times = tt; }
                         break;
                     }
                 }
@@ -591,6 +601,7 @@ public class MainActivity extends Activity {
                 o.put("noteId", String.valueOf(noteId));
                 o.put("ord", ord);
                 o.put("buttons", buttons);
+                try { o.put("times", new JSONArray(times)); } catch (Exception e) { o.put("times", new JSONArray()); }
                 o.put("front", front);
                 o.put("key", key);
                 o.put("back", back);
@@ -809,6 +820,14 @@ public class MainActivity extends Activity {
                     } catch (Exception e) { }
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void minimize() { runOnUiThread(() -> moveTaskToBack(true)); }
+
+        @JavascriptInterface
+        public void openUrl(final String url) {
+            runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { } });
         }
 
         @JavascriptInterface
