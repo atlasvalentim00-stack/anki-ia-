@@ -7,6 +7,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -29,6 +32,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -48,6 +56,9 @@ public class MainActivity extends Activity {
     private boolean ttsReady = false;
     private SpeechRecognizer sr;
     private SharedPreferences prefs;
+    private volatile AudioTrack track;
+    private volatile int activeAiId = -1;
+    private volatile int playGen = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -126,6 +137,107 @@ public class MainActivity extends Activity {
             tts.setSpeechRate(1.0f);
             tts.setPitch(1.05f);
         } catch (Exception e) { }
+    }
+
+    private void stopAi() {
+        playGen++;
+        AudioTrack tr = track;
+        track = null;
+        if (tr != null) {
+            try { tr.stop(); } catch (Exception e) { }
+            try { tr.release(); } catch (Exception e) { }
+        }
+        int id = activeAiId;
+        activeAiId = -1;
+        if (id >= 0) js("__tts(" + id + ")");
+    }
+
+    private File cacheFile(String text, String model, String voice) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+        byte[] h = md.digest((model + "|" + voice + "|" + text).getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (byte b : h) sb.append(String.format("%02x", b));
+        File dir = new File(getCacheDir(), "voz");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, sb + ".pcm");
+    }
+
+    /** Devolve {byte[] pcm, Integer rate} ou null. Usa o cache; se faltar e houver internet, pede ao Gemini. */
+    private Object[] loadOrFetchVoice(String text, String key, String model, String voice, boolean allowNet) {
+        try {
+            File f = cacheFile(text, model, voice);
+            if (f.exists()) {
+                try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
+                    int rate = in.readInt();
+                    byte[] pcm = new byte[(int) f.length() - 4];
+                    in.readFully(pcm);
+                    return new Object[]{pcm, rate};
+                }
+            }
+            if (!allowNet || key == null || key.isEmpty() || !isOnline()) return null;
+            JSONObject body = new JSONObject();
+            String prompt = "Diga em português do Brasil, com voz natural, calorosa e amigável, como um apresentador de podcast: " + text;
+            body.put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))));
+            body.put("generationConfig", new JSONObject()
+                    .put("responseModalities", new JSONArray().put("AUDIO"))
+                    .put("speechConfig", new JSONObject().put("voiceConfig", new JSONObject()
+                            .put("prebuiltVoiceConfig", new JSONObject().put("voiceName", voice)))));
+            HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
+            h.setRequestMethod("POST");
+            h.setConnectTimeout(12000);
+            h.setReadTimeout(30000);
+            h.setRequestProperty("content-type", "application/json");
+            h.setRequestProperty("x-goog-api-key", key);
+            h.setDoOutput(true);
+            try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
+            if (h.getResponseCode() != 200) return null;
+            JSONObject r = new JSONObject(read(h.getInputStream()));
+            JSONObject part = r.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0);
+            JSONObject inl = part.has("inlineData") ? part.getJSONObject("inlineData") : part.getJSONObject("inline_data");
+            String mime = inl.optString("mimeType", inl.optString("mime_type", ""));
+            int rate = 24000;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("rate=(\\d+)").matcher(mime);
+            if (m.find()) rate = Integer.parseInt(m.group(1));
+            byte[] pcm = android.util.Base64.decode(inl.getString("data"), android.util.Base64.DEFAULT);
+            try (DataOutputStream out = new DataOutputStream(new FileOutputStream(f))) {
+                out.writeInt(rate);
+                out.write(pcm);
+            }
+            return new Object[]{pcm, rate};
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void playPcm(byte[] pcm, int rate, int id, int gen) {
+        try {
+            AudioTrack tr = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(rate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(pcm.length)
+                    .setTransferMode(AudioTrack.MODE_STATIC).build();
+            tr.write(pcm, 0, pcm.length);
+            if (gen != playGen) { tr.release(); return; }
+            track = tr;
+            tr.play();
+            long ms = (long) (pcm.length / 2.0 / rate * 1000.0) + 150;
+            long end = System.currentTimeMillis() + ms;
+            while (System.currentTimeMillis() < end && gen == playGen) Thread.sleep(40);
+            if (gen == playGen) {
+                track = null;
+                try { tr.stop(); } catch (Exception e) { }
+                try { tr.release(); } catch (Exception e) { }
+                activeAiId = -1;
+                js("__tts(" + id + ")");
+            }
+        } catch (Exception e) {
+            if (gen == playGen) { activeAiId = -1; js("__tts(" + id + ")"); }
+        }
     }
 
     private boolean isOnline() {
@@ -273,12 +385,14 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void speak(final String text, final int id) {
+            stopAi();
             if (!ttsReady) { js("__tts(" + id + ")"); return; }
             runOnUiThread(() -> tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)));
         }
 
         @JavascriptInterface
         public void stopSpeaking() {
+            stopAi();
             runOnUiThread(() -> { if (tts != null) tts.stop(); });
         }
 
@@ -352,6 +466,34 @@ public class MainActivity extends Activity {
         public void setVoice(final String name) {
             prefs.edit().putString("voice", name == null ? "" : name).apply();
             runOnUiThread(() -> applyVoice());
+        }
+
+        /** Fala com a voz natural do Gemini (com cache). Sem rede e sem cache, cai na voz do aparelho. */
+        @JavascriptInterface
+        public void speakAI(final int id, final String text, final String key, final String model, final String voice) {
+            stopAi();
+            runOnUiThread(() -> { if (tts != null) tts.stop(); });
+            final int gen = playGen;
+            activeAiId = id;
+            new Thread(() -> {
+                Object[] r = loadOrFetchVoice(text, key, model, voice, true);
+                if (gen != playGen) return;
+                if (r == null) {
+                    activeAiId = -1;
+                    runOnUiThread(() -> {
+                        if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id));
+                        else js("__tts(" + id + ")");
+                    });
+                    return;
+                }
+                playPcm((byte[]) r[0], (Integer) r[1], id, gen);
+            }).start();
+        }
+
+        /** Baixa a voz de uma frase em segundo plano para tocar sem atraso depois. */
+        @JavascriptInterface
+        public void prefetchAI(final String text, final String key, final String model, final String voice) {
+            new Thread(() -> loadOrFetchVoice(text, key, model, voice, true)).start();
         }
 
         @JavascriptInterface

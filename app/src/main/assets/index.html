@@ -93,7 +93,11 @@ details summary::-webkit-details-marker{display:none}
     <p class="mut">Com internet, o app conversa com a primeira IA disponível e, se a cota acabar, passa para a próxima. Sem internet ou sem chaves, vira o Anki por áudio. As chaves ficam só neste aparelho.</p>
     <label>Início</label>
     <select id="autoSel"><option value="1">Começar sozinho ao abrir o app</option><option value="0">Esperar eu tocar em Começar</option></select>
-    <label>Voz do app</label>
+    <label>Tipo de voz</label>
+    <select id="aivoiceSel"><option value="1">Natural (Gemini): mais humana, precisa da chave do Gemini</option><option value="0">Voz do aparelho</option></select>
+    <label>Voz natural</label>
+    <select id="gvoiceSel"></select>
+    <label>Voz do aparelho</label>
     <select id="voiceSel"></select>
     <button id="btnVoice" class="btn">🔊 Testar voz</button>
     <div id="provBox"></div>
@@ -140,8 +144,16 @@ function clean(html){
 /* ---------- ponte nativa ---------- */
 const cbs={};let seq=0;
 window.__tts=id=>{const r=cbs["t"+id];if(r){delete cbs["t"+id];r()}};
+const VOICES=["Kore","Puck","Zephyr","Aoede","Leda","Charon","Orus","Fenrir"];
+function voiceCfg(){return {on:LS("aivoice")!=="0",voice:LS("gvoice")||"Kore",model:LS("gtts")||"gemini-3.1-flash-tts-preview"}}
+function aiVoiceOK(){const v=voiceCfg(),k=jget("keys").gemini;return !!(v.on&&k&&A.speakAI)}
+function speakNow(text,id){
+  if(aiVoiceOK()){const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice)}
+  else A.speak(String(text).slice(0,3500),id);
+}
+function prefetchVoice(text){try{if(aiVoiceOK()&&A.online()){const v=voiceCfg();A.prefetchAI(String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice)}}catch(e){}}
 function setOrb(s){const o=$("orb");if(o)o.className="orb "+s}
-function say(text){setOrb("speak");return new Promise(res=>{const id=++seq;cbs["t"+id]=()=>{if(S)setOrb("idle");res()};A.speak(String(text).slice(0,3500),id)})}
+function say(text){setOrb("speak");return new Promise(res=>{const id=++seq;cbs["t"+id]=()=>{if(S)setOrb("idle");res()};speakNow(text,id)})}
 let srRes=null,listening=false;
 window.__sr=(k,t)=>{
   if(k==="partial"){setStatus("🗣 "+t,true);return}
@@ -283,6 +295,7 @@ async function runCard(c){
   setMode(!aiAvailable());
   const hist=[];let revealed=false,empties=0;
   setStatus("Lendo o card…",true);
+  prefetchVoice(ansText+" Como foi: errei, difícil, médio ou fácil?");
   await say(q);
   while(!S.stop){
     const t=await nextInput();
@@ -435,9 +448,14 @@ function loadVoices(){
   list.forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.label+(v.selected?" ✓":"");if(v.selected)o.selected=true;sel.appendChild(o)});
 }
 $("voiceSel").addEventListener("change",()=>{A.setVoice($("voiceSel").value);A.speak("Oi! Essa é a minha voz. Vamos estudar?",++seq)});
-$("btnVoice").addEventListener("click",()=>A.speak("Oi! Eu sou a sua IA do Anki. Vamos estudar juntos?",++seq));
+$("btnVoice").addEventListener("click",()=>speakNow("Oi! Eu sou a sua IA do Anki. Vamos estudar juntos?",++seq));
 $("autoSel").value=LS("auto")==="0"?"0":"1";
 $("autoSel").addEventListener("change",()=>LS("auto",$("autoSel").value));
+$("aivoiceSel").value=LS("aivoice")==="0"?"0":"1";
+$("aivoiceSel").addEventListener("change",()=>LS("aivoice",$("aivoiceSel").value));
+VOICES.forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;$("gvoiceSel").appendChild(o)});
+$("gvoiceSel").value=LS("gvoice")||"Kore";
+$("gvoiceSel").addEventListener("change",()=>{LS("gvoice",$("gvoiceSel").value);speakNow("Oi! Essa é a minha voz. Vamos estudar?",++seq)});
 renderProv();
 loadVoices();
 init();
