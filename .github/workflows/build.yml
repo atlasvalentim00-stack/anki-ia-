@@ -24,7 +24,7 @@ jobs:
           mkdir -p app/src/main/assets
           mv vosk-model-small-pt-0.3 app/src/main/assets/model-pt
           du -sh app/src/main/assets/model-pt
-      - name: Baixar biblioteca e vozes neurais (sherpa-onnx, Piper Faber e Kokoro Dora)
+      - name: Baixar biblioteca e vozes neurais (sherpa-onnx, Piper Faber)
         run: |
           set -e
           mkdir -p app/libs app/src/main/assets/voz
@@ -37,14 +37,6 @@ jobs:
           cp vits-piper-$m/tokens.txt app/src/main/assets/voz/faber/tokens.txt
           cp -r vits-piper-$m/espeak-ng-data app/src/main/assets/espeak-ng-data
           rm -rf vits-piper-$m v.tar.bz2
-          curl -fL --retry 5 --retry-delay 5 -o k.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2
-          tar xjf k.tar.bz2
-          k=kokoro-multi-lang-v1_0
-          mkdir -p app/src/main/assets/voz/kokoro
-          cp $k/model.onnx app/src/main/assets/voz/kokoro/model.onnx
-          cp $k/voices.bin $k/tokens.txt app/src/main/assets/voz/kokoro/
-          cp -r $k/espeak-ng-data app/src/main/assets/espeak-k
-          rm -rf $k k.tar.bz2
           du -sh app/src/main/assets
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4

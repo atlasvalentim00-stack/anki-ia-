@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
 
     /* ---------- voz neural embutida (sherpa-onnx + Piper) ---------- */
     private static final String[][] NV = {
-        {"faber", "Faber · Brasil · masculina"}, {"dora", "Dora · Brasil · feminina"}};
+        {"faber", "Faber · Brasil · masculina"}};
 
     private String curN() {
         String c = prefs.getString("nvoice", "faber");
@@ -161,28 +161,20 @@ public class MainActivity extends Activity {
     private volatile android.media.AudioTrack nTrack;
 
     private synchronized com.k2fsa.sherpa.onnx.OfflineTts loadN(String voice) throws Exception {
-        String id = voice.equals("faber") ? "faber" : "kokoro";
+        String id = "faber";
         if (ntts != null && id.equals(nttsId)) return ntts;
         if (ntts != null) { try { ntts.free(); } catch (Throwable e) { } ntts = null; }
-        String dirName = id.equals("faber") ? "espeak-ng-data" : "espeak-k";
+        String dirName = "espeak-ng-data";
         File dd = new File(getFilesDir(), dirName);
         File ok = new File(dd, ".ok");
         if (!ok.exists()) { copyAssets(dirName, dd); new FileOutputStream(ok).close(); }
         com.k2fsa.sherpa.onnx.OfflineTtsConfig c = new com.k2fsa.sherpa.onnx.OfflineTtsConfig();
-        if (id.equals("faber")) {
+        {
             com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig v = c.getModel().getVits();
             v.setModel("voz/faber/model.onnx");
             v.setTokens("voz/faber/tokens.txt");
             v.setDataDir(dd.getAbsolutePath());
             v.setLengthScale(1.05f);
-        } else {
-            com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig k = c.getModel().getKokoro();
-            k.setModel("voz/kokoro/model.onnx");
-            k.setVoices("voz/kokoro/voices.bin");
-            k.setTokens("voz/kokoro/tokens.txt");
-            k.setDataDir(dd.getAbsolutePath());
-            k.setLexicon("");
-            k.setLang("pt-br");
         }
         c.getModel().setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
         ntts = new com.k2fsa.sherpa.onnx.OfflineTts(getAssets(), c);
@@ -259,8 +251,8 @@ public class MainActivity extends Activity {
                 });
                 cons.start();
                 final String vc = curN();
-                final int sid = vc.equals("dora") ? 42 : vc.equals("alex") ? 43 : 0;
-                for (String sent : splitN(text, vc.equals("faber") ? 170 : 120)) {
+                final int sid = 0;
+                for (String sent : splitN(text, 170)) {
                     if (my != nGen) break;
                     if (sent.replaceAll("[^\\p{L}\\p{N}]", "").isEmpty()) continue;
                     com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, sid, prefs.getFloat("speed", 1.0f));
@@ -1056,6 +1048,42 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setTreino(boolean on) { prefs.edit().putBoolean("treino", on).apply(); }
+
+        @JavascriptInterface
+        public boolean suspendCard(String noteId, int ord) {
+            try {
+                ContentValues v = new ContentValues();
+                v.put("note_id", Long.parseLong(noteId));
+                v.put("ord", ord);
+                v.put("suspend", 1);
+                return getContentResolver().update(Uri.parse(AUTH + "/schedule"), v, null, null) > 0;
+            } catch (Exception e) {
+                diag("Nao consegui suspender: " + e.getClass().getSimpleName());
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean tagNote(String noteId, String tag) {
+            try {
+                Uri u = Uri.parse(AUTH + "/notes/" + noteId);
+                String tags = "";
+                try (Cursor c = getContentResolver().query(u, null, null, null, null)) {
+                    if (c != null && c.moveToFirst()) { int i = c.getColumnIndex("tags"); if (i >= 0) tags = c.getString(i); }
+                }
+                if (tags == null) tags = "";
+                if ((" " + tags.trim() + " ").contains(" " + tag + " ")) return true;
+                ContentValues v = new ContentValues();
+                v.put("tags", (tags.trim() + " " + tag).trim());
+                return getContentResolver().update(u, v, null, null) > 0;
+            } catch (Exception e) {
+                diag("Nao consegui marcar: " + e.getClass().getSimpleName());
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public void keepAwake(final boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -1074,7 +1102,8 @@ public class MainActivity extends Activity {
                     if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) need.add("android.permission.BLUETOOTH_CONNECT");
                     if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 2);
                     try { startForegroundService(si); } catch (Exception e) { }
-                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    if (!prefs.getBoolean("treino", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     routeBt();
                 } else {
                     try { stopService(si); } catch (Exception e) { }

@@ -243,6 +243,19 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
 .menuBtn,.btn,.backBtn,.chip,.g{transition:transform .18s,border-color .25s,background .25s,box-shadow .25s}
 .menuBtn:hover,.menuBtn:focus-visible{border-color:var(--a2);background:rgba(34,211,238,.05)}
 .hud,.card{transition:opacity .4s}
+.stCard{padding:16px 14px;margin:0 0 14px}
+.stT{font-size:12px;letter-spacing:4px;color:var(--mut);margin:0 0 12px}
+#stRow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
+#stRow div{text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}
+#stRow b{display:block;font-size:20px;font-weight:300;color:var(--a2)}
+#stRow small{display:block;font-size:10px;letter-spacing:1px;color:var(--mut);margin-top:2px}
+#hmWrap{overflow-x:auto;padding-bottom:6px;direction:rtl}
+#hmWrap>*{direction:ltr}
+#hm{display:grid;grid-template-rows:repeat(7,12px);grid-auto-flow:column;grid-auto-columns:12px;gap:3px;width:max-content}
+#hm i{display:block;width:12px;height:12px;border-radius:3px;background:rgba(255,255,255,.07)}
+#hm i.l1{background:#2f6b45}#hm i.l2{background:#3f9a5c}#hm i.l3{background:#59c47a}#hm i.l4{background:#9be3a5}
+#hm i.t{outline:1.5px solid var(--a2)}
+#hmLbl{font-size:12px;color:var(--mut);margin-top:8px;min-height:18px}
 </style>
 </head>
 <body>
@@ -251,6 +264,9 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
 <section id="vMenu">
   <div id="diagBox" class="hide" style="border:1px solid #ff7b7b;color:#ffb0b0;border-radius:12px;padding:10px 12px;font-size:12px;margin-bottom:12px"></div>
   <div class="top"><div class="logo">🎧</div><div><h1>Anki por Voz</h1><span class="pill">100% offline</span></div></div>
+  <div class="card glass stCard" id="statsBox"><div class="stT">INÍCIO</div>
+    <div id="stRow"><div><b id="stToday">0</b><small>HOJE</small></div><div><b id="stAvg">0</b><small>MÉDIA/DIA</small></div><div><b id="stPct">0%</b><small>DIAS ESTUDADOS</small></div><div><b id="stLong">0</b><small>MAIOR SEQUÊNCIA</small></div><div><b id="stCur">0</b><small>SEQUÊNCIA ATUAL</small></div><div><b id="stTot">0</b><small>TOTAL</small></div></div>
+    <div id="hmWrap"><div id="hm"></div></div><div id="hmLbl">Toque em um dia para ver quantos cards.</div></div>
   <button class="menuBtn" data-go="vHome"><span class="mi">🎙</span><span><b>Resolução de questões</b><small>Estudar seus cards por voz</small></span></button>
   <button class="menuBtn" data-go="vSettings"><span class="mi">⚙️</span><span><b>Configurações</b><small>Voz, cor, microfone</small></span></button>
   <button class="menuBtn" data-go="vInfo"><span class="mi">👤</span><span><b>Informações do criador</b><small>Leonardo Valentim</small></span></button>
@@ -267,6 +283,8 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
     <select id="micSel"><option value="auto">Automático (fone Bluetooth se estiver conectado)</option><option value="bt">Fone Bluetooth (microfone do fone, voz com qualidade de chamada)</option><option value="bthd">Fone Bluetooth, voz HD (liga o microfone do fone só ao ouvir)</option><option value="phone">Celular</option></select>
     <label>Cor da interface</label>
     <input id="uiColor" type="color" value="#9fd8e8" style="height:46px;padding:4px">
+    <label>Modo treino (corrida, bicicleta, academia)</label>
+    <select id="treinoSel"><option value="0">Desligado: leitura completa, tela ligada</option><option value="1">Ligado: respostas curtas e tela pode apagar</option></select>
     <label>Início</label>
     <select id="autoSel"><option value="0">Mostrar o menu ao abrir o app</option><option value="1">Começar a estudar sozinho ao abrir</option></select>
     <div class="hide"><label>Tipo de voz</label>
@@ -442,6 +460,7 @@ function sayOne(c){return new Promise(res=>{const id=++seq;cbs["t"+id]=res;speak
 let sayTok=0;
 async function say(text){
   const my=++sayTok;setOrb("speak");
+  try{if(S){const x=(Array.isArray(text)?text.filter(Boolean).join(" "):String(text));if(x.length>30)S.lastBig=x}}catch(e){}
   if(Array.isArray(text)&&neuralOn())text=text.filter(Boolean).map(x=>{x=String(x).trim();return /[.!?…]$/.test(x)?x:x+"."}).join(" ");
   const cs=[];(Array.isArray(text)?text:[text]).forEach(sg=>{sg=String(sg);let k=[sg];try{if(aiVoiceOK())k=chunks(sg)}catch(e){}k.forEach(x=>cs.push(x))});
   try{if(cs.length>1&&A.online())cs.slice(1).forEach(prefetchOne)}catch(e){}
@@ -550,6 +569,9 @@ function parseCmd(t){
   if(words(t)>6)return null;
   if(/\b(encerrar|sair|terminar|fim)\b/.test(a))return "stop";
   if(/\b(pare|parar|pausa|pausar|pausado|espera|aguarda|aguarde)\b/.test(a))return "pause";
+  if(/\b(ultima frase|ultima parte|so a ultima|a ultima)\b/.test(a))return "last";
+  if(/\b(suspender|suspende|suspenda)\b/.test(a))return "susp";
+  if(/\b(marcar|marca|marque|revisar)\b/.test(a))return "mark";
   if(/\b(repetir|repete|repita|reler|de novo|outra vez|mais uma vez)\b/.test(a))return "rep";
   if(/\b(pular|proxima|proximo|passar)\b/.test(a))return "skip";
   if(isReveal(t))return "ans";
@@ -580,7 +602,7 @@ function showView(id){
     VIEWS.forEach(v=>{const e=$(v);e.classList.remove("vout");e.classList.toggle("hide",v!==id)});
     document.body.classList.toggle("study",id==="vStudy");
     const n=$(id);n.classList.remove("vin");void n.offsetWidth;n.classList.add("vin");
-    curView=id;window.scrollTo(0,0);
+    curView=id;window.scrollTo(0,0);if(id==='vMenu'){try{renderStats()}catch(e){}}
     setTimeout(()=>{try{fitAll()}catch(e){}},60);
     setTimeout(()=>n.classList.remove("vin"),900);
   };
@@ -604,6 +626,40 @@ function showInts(c){
   $("sInt").innerHTML=["errei","dificil","medio","facil"].map(g=>{const v=t[(easeOf(g,c.buttons)||1)-1];return `<div class="${g[0]}" data-g="${g}">${LBL[g]}<b>${v||"—"}</b></div>`}).join("")
   document.querySelectorAll("#sInt [data-g]").forEach(b=>b.addEventListener("click",()=>send(LBL[b.dataset.g].toLowerCase())));;
 }
+
+/* ---------- frases motivacionais ---------- */
+const HIT=["Tu é brabo! Acertou a questão, cara!","Mandou bem demais, parceiro!","É isso aí, meu irmão! Acertou!","Caraca, mandou muito bem!","Tá voando, mermão! Acertou!","Show de bola! Essa foi sua!","Isso aí, craque! Tá afiado!","Arrasou! Tu é monstro!","Acertou, campeão! Segue o baile!","Boa, guerreiro! Tá pegando fogo!","Perfeito! A aprovação tá mais perto!","Mandou ver, hein! Que máquina!","Sensacional! Foi de primeira!","Aí sim, hein! Tá de parabéns!","Tu é fera, cara! Acertou!","Ê, ê, ê! Acertou, meu rei!"];
+const MISS=["Não foi dessa vez, mas bora que a gente aprende!","Errou, mas faz parte, mermão! Foco!","Ih, escapou! Mas tu volta mais forte!","Calma, guerreiro, é errando que se aprende!","Passou perto! Vamos fixar essa!","Sem grilo, parceiro! Agora vai ficar na cabeça!","Essa foi traiçoeira, mas tu pega na próxima!","Acontece, campeão! Bora pra cima!","Tropeçou, mas não caiu! Segue o jogo!","Relaxa, cara! O importante é não desistir!","Fica tranquilo, mermão! Na próxima tu acerta!","Foi por pouco! Bora de novo!"];
+let lastMsg="";
+function pickMsg(a){let x;do{x=a[Math.floor(Math.random()*a.length)]}while(x===lastMsg&&a.length>1);lastMsg=x;return x}
+/* ---------- estatísticas ---------- */
+const dk=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const daily=()=>{try{return JSON.parse(LS("daily")||"{}")}catch(e){return {}}};
+function bumpDay(){const m=daily(),k=dk(new Date());m[k]=(m[k]||0)+1;LS("daily",JSON.stringify(m))}
+function renderStats(){
+  const m=daily(),today=new Date(),keys=Object.keys(m).filter(k=>m[k]>0).sort();
+  const tot=keys.reduce((a,k)=>a+m[k],0);
+  let first=keys.length?new Date(keys[0]+"T00:00:00"):today;
+  const span=Math.max(1,Math.round((new Date(dk(today)+"T00:00:00")-new Date(dk(first)+"T00:00:00"))/864e5)+1);
+  let longest=0,run=0;
+  for(let i=0;i<span;i++){const d=new Date(first);d.setDate(d.getDate()+i);if(m[dk(d)]>0){run++;if(run>longest)longest=run}else run=0}
+  let cur=0;const c=new Date(today);if(!(m[dk(c)]>0))c.setDate(c.getDate()-1);while(m[dk(c)]>0){cur++;c.setDate(c.getDate()-1)}
+  $("stToday").textContent=m[dk(today)]||0;$("stAvg").textContent=Math.round(tot/span);
+  $("stPct").textContent=Math.round(keys.length/span*100)+"%";$("stLong").textContent=longest+(longest===1?" dia":" dias");
+  $("stCur").textContent=cur+(cur===1?" dia":" dias");$("stTot").textContent=tot;
+  const hm=$("hm");hm.innerHTML="";
+  const start=new Date(today);start.setDate(start.getDate()-today.getDay()-7*25);
+  const end=new Date(today);end.setDate(end.getDate()+(6-today.getDay()));
+  for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
+    const k=dk(d),n=m[k]||0,i=document.createElement("i");
+    if(d>today){i.style.visibility="hidden"}
+    else{const l=n>=100?4:n>=50?3:n>=25?2:n>=1?1:0;if(l)i.className="l"+l;if(k===dk(today))i.classList.add("t")}
+    i.addEventListener("click",()=>{$("hmLbl").textContent=d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})+": "+n+(n===1?" card":" cards")});
+    hm.appendChild(i);
+  }
+  $("hmLbl").textContent=tot?"Toque em um dia para ver quantos cards.":"Ainda sem estudos. Responda cards para preencher o mapa.";
+}
+try{renderStats()}catch(e){}
 /* ---------- sessão ---------- */
 let S=null,pendingResolve=null;
 function setStatus(t,pulse){$("sStatus").textContent=t;$("sStatus").classList.toggle("pulse",!!pulse)}
@@ -645,7 +701,10 @@ async function runCard(c){
   const ansText=ansOf(c);
   const kv=keyVerdict(c.key);
   const q=qOf(c);
-  const gp="Como foi?";
+  const T=LS("treino")==="1";
+  const gp=T?"Nota?":"Como foi?";
+  const brief=x=>{x=String(x);if(!T||x.length<=170)return x;const m=x.slice(0,170).match(/^[\s\S]*[.!?;]/);return m&&m[0].length>60?m[0]:x.slice(0,170)};
+  const ansSay=brief(ansText);
   $("sFront").textContent=c.front;$("sLog").innerHTML="";
   $("sVerdict").innerHTML="";$("sInt").innerHTML="";$("sAns").className="wait";$("sAns").textContent='Aguardando você responder ou dizer "pode"…';showSchema("");
   $("sProg").textContent=`Card ${S.done+1}/${S.max}`;setOrb("idle");$("mainLbl").textContent="Toque para falar";$("sBar").style.width=(S.done/S.max*100)+"%";
@@ -671,24 +730,31 @@ async function runCard(c){
     const g=parseGrade(t);
     if(g&&!revealed){setStatus("Nota ignorada: ainda não li a resposta.");continue}
     if(g){
+      if(kv&&c._hit!==undefined){S.sum.j++;if(c._hit)S.sum.ok++}
       const ok=A.answer(c.noteId,c.ord,easeOf(g,c.buttons),Date.now()-t0);
       if(!ok){setStatus("Não consegui gravar no AnkiDroid. Verifique se a API está ativada.");await say("Não consegui gravar no Anki.");S.stop=true;return "stop"}
-      await say("Anotado: "+({errei:"errei",dificil:"difícil",medio:"médio",facil:"fácil"}[g])+".");
+      try{bumpDay()}catch(e){}
+      S.sum.n++;S.sum.ms+=Date.now()-t0;S.sum[g]=(S.sum[g]||0)+1;
+      await say(T?({errei:"Errei.",dificil:"Difícil.",medio:"Médio.",facil:"Fácil."}[g]):"Anotado: "+({errei:"errei",dificil:"difícil",medio:"médio",facil:"fácil"}[g])+".");
       return "ok";
     }
     const cmd=parseCmd(t);
     if(cmd==="stop"){S.stop=true;return "stop"}
     if(cmd==="skip")return "skip";
+    if(cmd==="last"){await sayB(S.lastBig||q);continue}
+    if(cmd==="mark"){const ok=(()=>{try{return A.tagNote(String(c.noteId),"revisar::marcado")}catch(e){return false}})();await say(ok?"Marcado para revisar.":"Não consegui marcar.");continue}
+    if(cmd==="susp"){await say("Suspender este card. Diga sim para confirmar.");const r=await nextInput();if(/\b(sim|confirmo|confirma|pode)\b/.test(norm(r||""))){const ok=(()=>{try{return A.suspendCard(String(c.noteId),c.ord)}catch(e){return false}})();if(ok){S.skip.add(c.noteId+":"+c.ord);await say("Card suspenso.");return "skip"}await say("Não consegui suspender.")}else await say("Ok, mantido.");continue}
     if(cmd==="pause"){await doPause();if(S.stop)return "stop";await say(revealed?gp:q);continue}
     if(cmd==="rep"){const n=norm(t);await sayB(/\b(pergunta|questao|card|enunciado)\b/.test(n)?q:/\b(resposta|gabarito)\b/.test(n)?ansText:(revealed?ansText:q));continue}
-    if(cmd==="ans"){showAns();await sayB([ansText,gp]);continue}
+    if(cmd==="ans"){showAns();await sayB([ansSay,gp]);continue}
     const vd=verdictOf(t);
     if(vd&&c.key){
       if(revealed){await say(gp);continue}
       S.got=kv?(vd===kv?"você acertou":"você errou"):"";
+      if(kv)c._hit=(vd===kv);
       showAns();
-      const lead=kv?(vd===kv?"Acertou! É "+kv+".":"Não foi dessa vez. O gabarito é "+kv+"."):"";
-      await sayB([lead,ansText,gp].filter(Boolean));S.got="";continue;
+      const lead=kv?(vd===kv?(T?"Certo.":pickMsg(HIT)+" É "+kv+"."):(T?"Errou. É "+kv+".":pickMsg(MISS)+" O gabarito é "+kv+".")):"";
+      await sayB([lead,ansSay,gp].filter(Boolean));S.got="";continue;
     }
     if(S.off||!aiAvailable()){
       if(!S.off)setMode(true);
@@ -718,7 +784,7 @@ async function session(auto){
   const n=Math.max(1,Math.min(200,+$("nSess").value||20));
   LS("deck",deckId);LS("n",String(n));
   try{A.session(true)}catch(e){}
-  S={stop:false,done:0,max:n,skip:new Set(),pre:null,off:true,noMic:false,warn:"",deck:deckId};
+  S={sum:{n:0,j:0,ok:0,ms:0},stop:false,done:0,max:n,skip:new Set(),pre:null,off:true,noMic:false,warn:"",deck:deckId};
   warmFixed();
   showView("vStudy");
   let reason="";
@@ -735,11 +801,17 @@ async function session(auto){
     else if(r==="ok")S.done++;
   }
   A.stopSpeaking();cancelListen();
-  const feitos=S.done,warn=S.warn;S=null;try{A.micOff();A.session(false)}catch(e){}
+  const feitos=S.done,warn=S.warn,sm=S.sum;S=null;try{A.micOff();A.session(false)}catch(e){}
   showView("vHome");
-  $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(warn?"\n"+warn:"");
+  let resumo="";
+  if(sm&&sm.n>0){const pl=(n,a,b)=>n+" "+(n===1?a:b);const p=[pl(sm.n,"card respondido","cards respondidos")];
+    if(sm.j)p.push(sm.ok+" de "+sm.j+" acertos no certo ou errado");
+    const g=[];if(sm.errei)g.push(sm.errei+" errei");if(sm.dificil)g.push(sm.dificil+" difícil");if(sm.medio)g.push(sm.medio+" médio");if(sm.facil)g.push(sm.facil+" fácil");
+    if(g.length)p.push(g.join(", "));
+    const mm=Math.round(sm.ms/sm.n/1000);p.push("tempo médio "+mm+" segundos por card");resumo=p.join(". ")+".";}
+  $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(resumo?"\nResumo: "+resumo:"")+(warn?"\n"+warn:"");
   loadDecks(true);
-  if(!reason)say("Sessão concluída. Bom trabalho.");
+  if(!reason)say("Sessão concluída. "+(resumo?"Resumo. "+resumo+" ":"")+"Bom trabalho.");
 }
 
 /* ---------- botões ---------- */
@@ -995,6 +1067,8 @@ try{const sp=+A.getSpeed()||1;$("spd").value=sp;$("spdLbl").textContent=sp.toFix
 $("spd").addEventListener("input",()=>{const v=+$("spd").value;$("spdLbl").textContent=v.toFixed(1).replace(".",",")+"x"});
 $("spd").addEventListener("change",()=>{const v=+$("spd").value;try{A.setSpeed(v)}catch(e){}speakNow("Esta é a velocidade "+v.toFixed(1).replace(".",",")+".",++seq)});
 try{$("micSel").value=A.getMic()||"auto"}catch(e){}
+try{$("treinoSel").value=LS("treino")==="1"?"1":"0";A.setTreino(LS("treino")==="1")}catch(e){}
+$("treinoSel").addEventListener("change",()=>{LS("treino",$("treinoSel").value);try{A.setTreino($("treinoSel").value==="1")}catch(e){}});
 $("micSel").addEventListener("change",()=>{try{A.setMic($("micSel").value)}catch(e){}});
 try{loadNeural();if(neuralOn())A.preloadNeural()}catch(e){}
 renderProv();
