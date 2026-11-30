@@ -460,7 +460,7 @@ async function runCard(c){
   const ansText=sp||"Este card não tem resposta.";
   const kv=keyVerdict(c.key);
   const q=c.key?`Julgue: ${c.front.replace(/[.!?\s]+$/,"")}. Certo ou errado?`:c.front;
-  const gp="Como foi: errei, difícil, médio ou fácil?";
+  const gp="Como foi?";
   $("sFront").textContent=c.front;$("sLog").innerHTML="";
   $("sVerdict").innerHTML="";$("sAns").className="wait";$("sAns").textContent='Aguardando você responder ou dizer "pode"…';showSchema("");
   $("sProg").textContent=`Card ${S.done+1}/${S.max}`;setOrb("idle");$("mainLbl").textContent="Toque para falar";$("sBar").style.width=(S.done/S.max*100)+"%";
@@ -524,7 +524,7 @@ async function runCard(c){
 }
 async function warmFixed(){
   try{if(!aiVoiceOK()||!A.online())return;
-    const fx=["Sistemas online. Vamos estudar.","Como foi: errei, difícil, médio ou fácil?","Anotado: errei.","Anotado: difícil.","Anotado: médio.","Anotado: fácil."];
+    const fx=["Sistemas online. Vamos estudar.","Como foi?","Anotado: errei.","Anotado: difícil.","Anotado: médio.","Anotado: fácil."];
     for(const f of fx){if(!S)return;prefetchOne(f);await sleep(2500)}
   }catch(e){}
 }
