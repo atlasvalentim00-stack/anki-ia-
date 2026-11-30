@@ -51,11 +51,11 @@ jobs:
           cp vits-piper-$m/tokens.txt app/src/main/assets/voz/$id/tokens.txt
           cp -r vits-piper-$m/espeak-ng-data app/src/main/assets/espeak-ng-data
           rm -rf vits-piper-$m v.tar.bz2
-          curl -fL --retry 5 --retry-delay 5 -o k.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2
+          curl -fL --retry 5 --retry-delay 5 -o k.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2
           tar xjf k.tar.bz2
-          k=kokoro-int8-multi-lang-v1_0
+          k=kokoro-multi-lang-v1_0
           mkdir -p app/src/main/assets/voz/kokoro
-          cp $k/model.int8.onnx app/src/main/assets/voz/kokoro/model.onnx
+          cp $k/model.onnx app/src/main/assets/voz/kokoro/model.onnx
           cp $k/voices.bin $k/tokens.txt app/src/main/assets/voz/kokoro/
           cp -r $k/espeak-ng-data app/src/main/assets/espeak-k
           rm -rf $k k.tar.bz2
