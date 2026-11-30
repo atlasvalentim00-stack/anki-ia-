@@ -222,9 +222,31 @@ body.study #mainLbl{display:none}
 body.study #eq{height:46px;margin:0}
 body.study #sAns{flex:0 0 auto;max-height:42%}
 body.study #sSchemaBox{flex:1 1 0;min-height:0}
+
+#splash{position:fixed;inset:0;z-index:50;background:#02030a;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .7s}
+#splash.out{opacity:0;pointer-events:none}
+#splash .reactor{margin:0}
+#splash .orb{width:44vh!important;height:44vh!important;max-width:86vw;max-height:86vw;min-height:200px!important}
+#spTitle{font-size:30px;letter-spacing:14px;font-weight:200;color:#e8f6fa;margin-top:18px;padding-left:14px;opacity:0;transition:opacity 1.2s}
+#spSub{font-size:12px;letter-spacing:6px;text-transform:uppercase;color:var(--mut);margin-top:8px;opacity:0;transition:opacity 1.2s .4s}
+#splash.on #spTitle,#splash.on #spSub{opacity:1}
+#splash #eq{display:none}
+
+main>section{will-change:opacity,transform,filter}
+main>section.vin{animation:vin .55s cubic-bezier(.22,.8,.24,1) both}
+main>section.vout{animation:vout .22s ease-in both;pointer-events:none}
+@keyframes vin{from{opacity:0;transform:translateY(18px) scale(.985);filter:blur(8px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes vout{to{opacity:0;transform:translateY(-8px) scale(.99);filter:blur(5px)}}
+main>section.vin .menuBtn,main>section.vin .card,main>section.vin .hud{animation:rise .6s cubic-bezier(.22,.8,.24,1) both}
+main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .menuBtn:nth-of-type(2){animation-delay:.12s}main>section.vin .menuBtn:nth-of-type(3){animation-delay:.19s}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.menuBtn,.btn,.backBtn,.chip,.g{transition:transform .18s,border-color .25s,background .25s,box-shadow .25s}
+.menuBtn:hover,.menuBtn:focus-visible{border-color:var(--a2);background:rgba(34,211,238,.05)}
+.hud,.card{transition:opacity .4s}
 </style>
 </head>
 <body>
+<div id="splash"><div id="spBox"></div><div id="spTitle">ANKIA</div><div id="spSub">Bem-vindo</div></div>
 <main>
 <section id="vMenu">
   <div class="top"><div class="logo">🎧</div><div><h1>Anki por Voz</h1><span class="pill">100% offline</span></div></div>
@@ -513,10 +535,20 @@ function easeOf(g,buttons){
 
 
 /* ---------- navegação ---------- */
+let curView="vMenu",viewTok=0;
+const VIEWS=["vMenu","vHome","vSettings","vInfo","vStudy"];
 function showView(id){
-  ["vMenu","vHome","vSettings","vInfo","vStudy"].forEach(v=>$(v).classList.toggle("hide",v!==id));
-  document.body.classList.toggle("study",id==="vStudy");
-  window.scrollTo(0,0);
+  const my=++viewTok,prev=VIEWS.map($).find(e=>e&&!e.classList.contains("hide")&&e.id!==id);
+  const enter=()=>{
+    if(my!==viewTok)return;
+    VIEWS.forEach(v=>{const e=$(v);e.classList.remove("vout");e.classList.toggle("hide",v!==id)});
+    document.body.classList.toggle("study",id==="vStudy");
+    const n=$(id);n.classList.remove("vin");void n.offsetWidth;n.classList.add("vin");
+    curView=id;window.scrollTo(0,0);
+    setTimeout(()=>{try{fitAll()}catch(e){}},60);
+    setTimeout(()=>n.classList.remove("vin"),900);
+  };
+  if(prev){prev.classList.add("vout");setTimeout(enter,200)}else enter();
 }
 document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.go)));
 $("btnWa").addEventListener("click",()=>{
@@ -887,6 +919,23 @@ $("uiColor").value=LS("uicolor")||"#9fd8e8";$("uiColor").addEventListener("input
 VOICES.forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;$("gvoiceSel").appendChild(o)});
 $("gvoiceSel").value=LS("gvoice2")||"Charon";
 $("gvoiceSel").addEventListener("change",()=>{LS("gvoice2",$("gvoiceSel").value);speakNow("Sistemas online. Esta é a minha voz. Vamos estudar?",++seq)});
+
+/* ---------- abertura ---------- */
+(async function splash(){
+  const sp=$("splash"),box=$("spBox"),re=document.querySelector("#vStudy .reactor"),st=document.querySelector("#vStudy .stline");
+  if(!sp||!re)return;
+  box.appendChild(re);
+  const done=()=>{if(sp.classList.contains("out"))return;sp.classList.add("out");st.parentNode.insertBefore(re,st);setOrb("idle");const m=$("vMenu");m.classList.add("vin");setTimeout(()=>m.classList.remove("vin"),900);setTimeout(()=>sp.remove(),800)};
+  sp.addEventListener("click",()=>{try{A.stopSpeaking()}catch(e){}done()});
+  setOrb("think");
+  setTimeout(()=>sp.classList.add("on"),500);
+  await sleep(1300);
+  setOrb("speak");
+  try{await Promise.race([say("Bem-vindo ao Ankia."),sleep(7000)])}catch(e){}
+  setOrb("think");
+  await sleep(700);
+  done();
+})();
 renderProv();
 loadVoices();loadEngines();
 init();
