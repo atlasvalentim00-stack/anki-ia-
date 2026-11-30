@@ -211,6 +211,8 @@ select,input{border-radius:12px;border:1px solid var(--line);background:rgba(255
   <details class="card glass">
     <summary>⚙️ IAs gratuitas</summary>
     <p class="mut">Com internet, o app conversa com a primeira IA disponível e, se a cota acabar, passa para a próxima. Sem internet ou sem chaves, vira o Anki por áudio. As chaves ficam só neste aparelho.</p>
+    <label>Interromper enquanto ele fala</label>
+    <select id="bargeSel"><option value="1">Sim (use fone de ouvido)</option><option value="0">Não, esperar ele terminar</option></select>
     <label>Cor da interface</label>
     <input id="uiColor" type="color" value="#9fd8e8" style="height:46px;padding:4px">
     <label>Início</label>
@@ -315,12 +317,13 @@ function prefetchOne(c){try{const v=voiceCfg();A.prefetchAI(String(c).slice(0,15
 function prefetchVoice(text){try{if(aiVoiceOK()&&A.online())chunks(text).forEach(prefetchOne)}catch(e){}}
 function setOrb(s){const o=$("orb");if(o)o.className="orb "+s}
 function sayOne(c){return new Promise(res=>{const id=++seq;cbs["t"+id]=res;speakNow(c,id)})}
+let sayTok=0;
 async function say(text){
-  setOrb("speak");
+  const my=++sayTok;setOrb("speak");
   let cs=[String(text)];try{if(aiVoiceOK()&&A.online())cs=chunks(text)}catch(e){}
   if(cs.length>1)cs.slice(1).forEach(prefetchOne);
-  for(let i=0;i<cs.length;i++){if(i>0&&S&&S.stop)break;await sayOne(cs[i])}
-  if(S)setOrb("idle");
+  for(let i=0;i<cs.length;i++){if(i>0&&(my!==sayTok||(S&&S.stop)))break;await sayOne(cs[i])}
+  if(S&&my===sayTok)setOrb("idle");
 }
 let srRes=null,listening=false;
 window.__sr=(k,t)=>{
@@ -387,6 +390,24 @@ async function aiReply(sys,msgs){
 }
 function sysPrompt(c){
   return `Você é a IA do Anki: tutor de estudo por voz para um estudante de concurso (Auditor Fiscal). Responda em português do Brasil, em até 4 frases curtas, para serem lidas em voz alta. Use um tom calmo, elegante e preciso, como um assistente de IA sofisticado, com leve toque de simpatia. Sem markdown, sem listas, sem emojis.\n\nCard atual\nFrente: ${c.front}\n${c.key?"Gabarito: "+c.key+"\n":""}Verso (resposta oficial; é a fonte da verdade, nunca a contradiga): ${c.back||"(vazio)"}\n\nRegras: se o aluno tentar responder, diga se está certo, parcial ou errado e explique com base no Verso. Se ele perguntar algo, responda usando o Verso e seu conhecimento, e avise quando não tiver certeza. Nunca invente o conteúdo do card. A transcrição de voz pode ter erros de reconhecimento. Quando fizer sentido, lembre que ele pode dizer a nota: errei, difícil, médio ou fácil.`;
+}
+
+/* ---------- fala que pode ser interrompida ---------- */
+function bargeOn(){return LS("barge")!=="0"}
+async function sayB(text){
+  if(!S||S.noMic||!bargeOn())return say(text);
+  let fin=false,hit=false,stopW;const hitP=new Promise(r=>stopW=r);
+  const sp=say(text).then(()=>{fin=true});
+  (async()=>{
+    while(!fin&&!hit&&S&&!S.stop&&!S.noMic){
+      const t=await listenOnce();
+      if(fin||hit||!S)break;
+      if(t&&words(t)<=3){const g=parseGrade(t),c=parseCmd(t);if(g||(c&&c!=="ans")){hit=true;sayTok++;S.pre={typed:t};A.stopSpeaking();setOrb("idle");stopW();break}}
+      await sleep(120);
+    }
+  })();
+  await Promise.race([sp,hitP]);
+  if(!hit){fin=true;cancelListen()}
 }
 
 /* ---------- comandos ---------- */
@@ -475,7 +496,7 @@ async function runCard(c){
   setStatus("Lendo o card…",true);
   prefetchVoice(ansText+" "+gp);
   setTimeout(()=>{try{if(!S)return;const raw=A.next(S.deck,[...S.skip,c.noteId+":"+c.ord].join(","));if(!raw||raw.startsWith("ERR"))return;const n=JSON.parse(raw);const fr=clean(n.front),ky=clean(n.key);prefetchVoice(ky?`Julgue: ${fr.replace(/[.!?\s]+$/,"")}. Certo ou errado?`:fr)}catch(e){}},3000);
-  await say(q);
+  await sayB(q);
   while(!S.stop){
     const t=await nextInput();
     if(S.stop)return "stop";
@@ -494,15 +515,15 @@ async function runCard(c){
     if(cmd==="stop"){S.stop=true;return "stop"}
     if(cmd==="skip")return "skip";
     if(cmd==="pause"){await doPause();if(S.stop)return "stop";await say(revealed?gp:q);continue}
-    if(cmd==="rep"){const n=norm(t);await say(/\b(pergunta|questao|card|enunciado)\b/.test(n)?q:/\b(resposta|gabarito)\b/.test(n)?ansText:(revealed?ansText:q));continue}
-    if(cmd==="ans"){showAns();await say(ansText+" "+gp);continue}
+    if(cmd==="rep"){const n=norm(t);await sayB(/\b(pergunta|questao|card|enunciado)\b/.test(n)?q:/\b(resposta|gabarito)\b/.test(n)?ansText:(revealed?ansText:q));continue}
+    if(cmd==="ans"){showAns();await sayB(ansText+" "+gp);continue}
     const vd=verdictOf(t);
     if(vd&&c.key){
       if(revealed){await say(gp);continue}
       S.got=kv?(vd===kv?"você acertou":"você errou"):"";
       showAns();
       const lead=kv?(vd===kv?"Acertou! É "+kv+".":"Não foi dessa vez. O gabarito é "+kv+"."):"";
-      await say((lead+" "+ansText+" "+gp).trim());S.got="";continue;
+      await sayB((lead+" "+ansText+" "+gp).trim());S.got="";continue;
     }
     if(S.off||!aiAvailable()){
       if(!S.off)setMode(true);
@@ -518,7 +539,7 @@ async function runCard(c){
     }
     hist.push({role:"assistant",text:r.text});
     logMsg("IA ("+r.from+")",r.text);
-    await say(r.text);
+    await sayB(r.text);
   }
   return "stop";
 }
@@ -725,6 +746,7 @@ $("autoSel").value=LS("auto")==="0"?"0":"1";
 $("autoSel").addEventListener("change",()=>LS("auto",$("autoSel").value));
 $("aivoiceSel").value=LS("aivoice")==="0"?"0":"1";
 $("aivoiceSel").addEventListener("change",()=>LS("aivoice",$("aivoiceSel").value));
+$("bargeSel").value=LS("barge")||"1";$("bargeSel").addEventListener("change",()=>LS("barge",$("bargeSel").value));
 $("uiColor").value=LS("uicolor")||"#9fd8e8";$("uiColor").addEventListener("input",()=>{LS("uicolor",$("uiColor").value);if(window.__uiColor)window.__uiColor()});
 VOICES.forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;$("gvoiceSel").appendChild(o)});
 $("gvoiceSel").value=LS("gvoice2")||"Charon";
