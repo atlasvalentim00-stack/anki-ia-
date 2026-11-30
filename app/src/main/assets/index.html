@@ -894,7 +894,8 @@ function init(){
     if(!S&&d&&LS("auto2")==="1"&&[...$("deck").options].some(o=>o.value===d)){$("deck").value=d;setTimeout(()=>{if(!S)session(true)},1200)}
   }
 }
-window.__perm=()=>init();
+let permWait=null;
+window.__perm=()=>{init();if(permWait){const r=permWait;permWait=null;r()}};
 $("btnPerm").addEventListener("click",()=>A.requestPerms());
 $("btnReload").addEventListener("click",()=>{conn();loadDecks(false)});
 $("btnStart").addEventListener("click",session);
@@ -933,6 +934,7 @@ $("gvoiceSel").addEventListener("change",()=>{LS("gvoice2",$("gvoiceSel").value)
   sp.addEventListener("click",()=>{try{A.stopSpeaking()}catch(e){}done()});
   setOrb("think");
   setTimeout(()=>sp.classList.add("on"),500);
+  try{if(!A.hasPerms()){A.requestPerms();await new Promise(r=>{permWait=r;setTimeout(r,120000)});await sleep(400)}}catch(e){}
   await sleep(1300);
   setOrb("speak");
   try{await Promise.race([say("Bem-vindo ao Ankia."),sleep(7000)])}catch(e){}

@@ -291,6 +291,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         if (code == 2) routeBt();
+        if (hasMic()) initVosk();
         js("__perm(" + hasAnki() + "," + hasMic() + ")");
     }
 
@@ -536,7 +537,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void requestPerms() {
-            runOnUiThread(() -> requestPermissions(new String[]{ANKI_PERM, Manifest.permission.RECORD_AUDIO}, 1));
+            runOnUiThread(() -> {
+                java.util.ArrayList<String> l = new java.util.ArrayList<>();
+                l.add(ANKI_PERM); l.add(Manifest.permission.RECORD_AUDIO);
+                if (android.os.Build.VERSION.SDK_INT >= 33) l.add("android.permission.POST_NOTIFICATIONS");
+                if (android.os.Build.VERSION.SDK_INT >= 31) l.add("android.permission.BLUETOOTH_CONNECT");
+                requestPermissions(l.toArray(new String[0]), 1);
+            });
         }
 
         @JavascriptInterface
