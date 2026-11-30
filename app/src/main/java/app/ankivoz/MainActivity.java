@@ -315,7 +315,7 @@ public class MainActivity extends Activity {
                 js("window.__micInfo&&__micInfo('" + (bt != null ? "Microfone: fone Bluetooth" : micPref().equals("bt") ? "Fone Bluetooth não detectado: usando o microfone do celular (entradas: " + types(am) + ")" : "Microfone: celular") + "')");
                 ar.startRecording();
                 short[] buf = new short[1024];
-                final float cap = bt != null ? 6f : 3f;
+                final float cap = bt != null ? 16f : 12f;
                 float lvl = 1500f;
                 while (recRun) {
                     int n = ar.read(buf, 0, buf.length);
@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
                     int pk = 0;
                     for (int i = 0; i < n; i++) { int a = Math.abs((int) buf[i]); if (a > pk) pk = a; }
                     lvl = Math.max(pk, lvl * 0.985f);
-                    float g = Math.max(1.3f, Math.min(cap, 9000f / Math.max(lvl, 300f)));
+                    float g = Math.max(2.0f, Math.min(cap, 14000f / Math.max(lvl, 200f)));
                     for (int i = 0; i < n; i++) { int v = (int) (buf[i] * g); buf[i] = (short) Math.max(-32768, Math.min(32767, v)); }
                     double e2 = 0; for (int i = 0; i < n; i++) e2 += (double) buf[i] * buf[i];
                     double rms = Math.sqrt(e2 / n);
@@ -337,7 +337,7 @@ public class MainActivity extends Activity {
                         }
                         if (bl > 0 && best / r0 > 0.3) pitch = 16000 / bl;
                     }
-                    js("window.__mic&&__mic(" + String.format(Locale.US, "%.3f", Math.min(1.0, rms / 9000.0)) + "," + pitch + ")");
+                    js("window.__mic&&__mic(" + String.format(Locale.US, "%.3f", Math.min(1.0, rms / 12000.0)) + "," + pitch + ")");
                     org.vosk.Recognizer r = vrec;
                     if (r == null) continue;
                     if (needReset) { needReset = false; try { r.reset(); } catch (Exception e) { } }
@@ -355,7 +355,7 @@ public class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject(json);
             JSONArray rs = o.optJSONArray("result");
-            if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < 0.6) return "";
+            if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < 0.5) return "";
             String t = o.optString(key, "").replace("[unk]", " ").trim().replaceAll("\\s+", " ");
             return t;
         } catch (Exception e) { return ""; }
