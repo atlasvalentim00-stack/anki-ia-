@@ -61,7 +61,41 @@ public class MainActivity extends Activity {
     private volatile boolean speaking = false, bargeIn = false;
     private volatile long speechEnd = 0;
     private final android.os.Handler mh = new android.os.Handler(android.os.Looper.getMainLooper());
-    private void micPause(boolean p) { if (!p && micPaused) needReset = true; micPaused = p; }
+    private volatile boolean hdOn = false, hdBusy = false;
+    private void scoOff() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+            else { am.setBluetoothScoOn(false); am.stopBluetoothSco(); }
+            am.setMode(android.media.AudioManager.MODE_NORMAL);
+        } catch (Exception e) { }
+        hdOn = false;
+    }
+    private void scoOn() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED)
+                    for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices()) if (isBt(d.getType())) { am.setCommunicationDevice(d); break; }
+            }
+            if (am.isBluetoothScoAvailableOffCall()) { am.startBluetoothSco(); am.setBluetoothScoOn(true); }
+        } catch (Exception e) { }
+        hdOn = true;
+    }
+    private void micPause(boolean p) {
+        if (micPref().equals("bthd")) {
+            if (p) { micPaused = true; hdBusy = false; if (hdOn) mh.post(this::scoOff); return; }
+            if (hdBusy) return;
+            if (micPaused || !hdOn) {
+                hdBusy = true;
+                mh.post(this::scoOn);
+                mh.postDelayed(() -> { if (!hdBusy) return; hdBusy = false; if (speaking) return; startRec(); needReset = true; micPaused = false; }, 900);
+            }
+            return;
+        }
+        if (!p && micPaused) needReset = true; micPaused = p;
+    }
     private void resumeMicLater() {
         mh.postDelayed(() -> {
             if (speaking || !voskWant) return;
@@ -256,7 +290,7 @@ public class MainActivity extends Activity {
     private void routeBt() {
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            if (micPref().equals("phone")) {
+            if (micPref().equals("phone") || micPref().equals("bthd")) {
                 if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
                 else { am.setBluetoothScoOn(false); am.stopBluetoothSco(); }
                 am.setMode(android.media.AudioManager.MODE_NORMAL);
