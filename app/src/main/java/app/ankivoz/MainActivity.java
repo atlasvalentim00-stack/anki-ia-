@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
 
     /* ---------- voz neural embutida (sherpa-onnx + Piper) ---------- */
     private static final String[][] NV = {
-        {"faber", "Faber · Brasil · masculina"}, {"dii", "Dii · Brasil · feminina"}, {"miro", "Miro · Brasil · masculina (grave)"}};
+        {"faber", "Faber · Brasil · masculina"}, {"dora", "Dora · Brasil · feminina"}, {"alex", "Alex · Brasil · masculina"}};
 
     private String curN() {
         String c = prefs.getString("nvoice", "faber");
@@ -126,32 +126,44 @@ public class MainActivity extends Activity {
     private volatile int nGen = 0;
     private volatile android.media.AudioTrack nTrack;
 
-    private synchronized com.k2fsa.sherpa.onnx.OfflineTts loadN(String id) throws Exception {
+    private synchronized com.k2fsa.sherpa.onnx.OfflineTts loadN(String voice) throws Exception {
+        String id = voice.equals("faber") ? "faber" : "kokoro";
         if (ntts != null && id.equals(nttsId)) return ntts;
         if (ntts != null) { try { ntts.free(); } catch (Throwable e) { } ntts = null; }
-        File dd = new File(getFilesDir(), "espeak-ng-data");
+        String dirName = id.equals("faber") ? "espeak-ng-data" : "espeak-k";
+        File dd = new File(getFilesDir(), dirName);
         File ok = new File(dd, ".ok");
-        if (!ok.exists()) { copyAssets("espeak-ng-data", dd); new FileOutputStream(ok).close(); }
+        if (!ok.exists()) { copyAssets(dirName, dd); new FileOutputStream(ok).close(); }
         com.k2fsa.sherpa.onnx.OfflineTtsConfig c = new com.k2fsa.sherpa.onnx.OfflineTtsConfig();
-        com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig v = c.getModel().getVits();
-        v.setModel("voz/" + id + "/model.onnx");
-        v.setTokens("voz/" + id + "/tokens.txt");
-        v.setDataDir(dd.getAbsolutePath());
-        v.setLengthScale(1.05f);
+        if (id.equals("faber")) {
+            com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig v = c.getModel().getVits();
+            v.setModel("voz/faber/model.onnx");
+            v.setTokens("voz/faber/tokens.txt");
+            v.setDataDir(dd.getAbsolutePath());
+            v.setLengthScale(1.05f);
+        } else {
+            com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig k = c.getModel().getKokoro();
+            k.setModel("voz/kokoro/model.onnx");
+            k.setVoices("voz/kokoro/voices.bin");
+            k.setTokens("voz/kokoro/tokens.txt");
+            k.setDataDir(dd.getAbsolutePath());
+            k.setLexicon("");
+            k.setLang("pt-br");
+        }
         c.getModel().setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
         ntts = new com.k2fsa.sherpa.onnx.OfflineTts(getAssets(), c);
         nttsId = id;
         return ntts;
     }
 
-    private static java.util.List<String> splitN(String t) {
+    private static java.util.List<String> splitN(String t, int max) {
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
         for (String p : t.replace("\n", ". ").split("(?<=[.!?;:])\\s+")) {
             p = p.trim();
-            while (p.length() > 170) {
-                int k = p.lastIndexOf(',', 170);
-                if (k < 40) k = p.lastIndexOf(' ', 170);
-                if (k < 40) k = 170;
+            while (p.length() > max) {
+                int k = p.lastIndexOf(',', max);
+                if (k < 40) k = p.lastIndexOf(' ', max);
+                if (k < 40) k = max;
                 out.add(p.substring(0, k + 1).trim());
                 p = p.substring(k + 1).trim();
             }
@@ -209,10 +221,12 @@ public class MainActivity extends Activity {
                     } catch (Exception e) { }
                 });
                 cons.start();
-                for (String sent : splitN(text)) {
+                final String vc = curN();
+                final int sid = vc.equals("dora") ? 42 : vc.equals("alex") ? 43 : 0;
+                for (String sent : splitN(text, vc.equals("faber") ? 170 : 120)) {
                     if (my != nGen) break;
                     if (sent.replaceAll("[^\\p{L}\\p{N}]", "").isEmpty()) continue;
-                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, 0, prefs.getFloat("speed", 1.0f));
+                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, sid, prefs.getFloat("speed", 1.0f));
                     float[] f = a.getSamples();
                     short[] pcm = new short[f.length];
                     for (int i = 0; i < f.length; i++) pcm[i] = (short) Math.max(-32768, Math.min(32767, (int) (f[i] * 32767f)));

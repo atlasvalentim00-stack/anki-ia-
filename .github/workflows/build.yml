@@ -29,6 +29,28 @@ jobs:
           set -e
           mkdir -p app/libs app/src/main/assets/voz
           curl -fL --retry 5 --retry-delay 5 -o app/libs/sherpa-onnx.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-1.12.40.aar
+          m=pt_BR-faber-medium; id=faber
+          curl -fL --retry 5 --retry-delay 5 -o v.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-$m.tar.bz2
+          tar xjf v.tar.bz2
+          mkdir -p app/src/main/assets/voz/$id
+          cp vits-piper-$m/$m.onnx app/src/main/assets/voz/$id/model.onnx
+          cp vits-piper-$m/tokens.txt app/src/main/assets/voz/$id/tokens.txt
+          cp -r vits-piper-$m/espeak-ng-data app/src/main/assets/espeak-ng-data
+          rm -rf vits-piper-$m v.tar.bz2
+          curl -fL --retry 5 --retry-delay 5 -o k.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2
+          tar xjf k.tar.bz2
+          k=kokoro-int8-multi-lang-v1_0
+          mkdir -p app/src/main/assets/voz/kokoro
+          cp $k/model.int8.onnx app/src/main/assets/voz/kokoro/model.onnx
+          cp $k/voices.bin $k/tokens.txt app/src/main/assets/voz/kokoro/
+          cp -r $k/espeak-ng-data app/src/main/assets/espeak-k
+          rm -rf $k k.tar.bz2
+          du -sh app/src/main/assets/model-pt
+      - name: Baixar biblioteca e vozes neurais (sherpa-onnx + Piper)
+        run: |
+          set -e
+          mkdir -p app/libs app/src/main/assets/voz
+          curl -fL --retry 5 --retry-delay 5 -o app/libs/sherpa-onnx.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-1.12.40.aar
           for n in pt_BR-faber-medium:faber pt_BR-dii-high:dii pt_BR-miro-high:miro; do
             m=${n%%:*}; id=${n##*:}
             curl -fL --retry 5 --retry-delay 5 -o v.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-$m.tar.bz2
