@@ -451,7 +451,7 @@ async function say(text){
 let srRes=null,listening=false;
 window.__diag=m=>{window.__dg=m;const d=$("diagBox");if(d){d.textContent="⚠ "+m;d.classList.remove("hide")}if(S)setStatus("⚠ "+m,false)};
 window.__micInfo=m=>{window.__micI=m;if(S)setStatus(m,false)};
-window.__micState=k=>{window.__mic=k;if(S)setStatus(k==='ready'?'Microfone offline pronto':'Microfone offline indisponível, usando o do Android',false)};
+window.__micState=k=>{window.__micK=k;if(S)setStatus(k==='ready'?'Microfone offline pronto':'Microfone offline indisponível, usando o do Android',false)};
 window.__sr=(k,t)=>{
   if(k==="hint"){setStatus("🗣 "+t,true);return}
   if(k==="partial"){setStatus("🗣 "+t,true);if(S&&srRes&&fastMatch(t)){const r=srRes;srRes=null;listening=false;listenP=null;try{A.cancelListening()}catch(e){}r(t)}return}
