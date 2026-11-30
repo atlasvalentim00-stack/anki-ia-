@@ -334,6 +334,7 @@ async function say(text){
   if(S&&my===sayTok)setOrb("idle");
 }
 let srRes=null,listening=false;
+window.__micState=k=>{window.__mic=k;if(S)setStatus(k==='ready'?'Microfone offline pronto':'Microfone offline indisponível, usando o do Android',false)};
 window.__sr=(k,t)=>{
   if(k==="partial"){setStatus("🗣 "+t,true);if(S&&srRes&&fastMatch(t)){const r=srRes;srRes=null;listening=false;listenP=null;try{A.cancelListening()}catch(e){}r(t)}return}
   listening=false;
@@ -578,7 +579,7 @@ async function session(auto){
     else if(r==="ok")S.done++;
   }
   A.stopSpeaking();cancelListen();
-  const feitos=S.done,warn=S.warn;S=null;
+  const feitos=S.done,warn=S.warn;S=null;try{A.micOff()}catch(e){}
   $("vStudy").classList.add("hide");$("vHome").classList.remove("hide");
   $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(warn?"\n"+warn:"");
   loadDecks(true);

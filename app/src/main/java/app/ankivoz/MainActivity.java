@@ -55,6 +55,77 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private SpeechRecognizer sr;
+    private volatile org.vosk.android.SpeechService vsvc;
+    private volatile boolean voskReady = false, voskLoading = false, voskFailed = false, voskWant = false;
+    private static final String[] GRAM = {"certo","correto","verdadeiro","verdade","certa","correta","errado","incorreto","falso","errada","incorreta","mentira",
+        "errei","difícil","dificil","fácil","facil","médio","medio","normal","bom","mais ou menos","pode","pode ler","pode falar","resposta","gabarito",
+        "hum","aham","ahn","vai","fala","manda","pronto","bora","vamos","não sei","esqueci","já sei","repete","repetir","repita","de novo","outra vez",
+        "pular","próxima","passar","pare","parar","pausa","pausar","continuar","espera","aguarda","encerrar","sair","terminar","fim","[unk]"};
+
+    private void initVosk() {
+        if (voskReady || voskLoading || voskFailed || !hasMic()) return;
+        voskLoading = true;
+        new Thread(() -> {
+            try {
+                File dst = new File(getFilesDir(), "model-pt");
+                File ok = new File(dst, ".ok");
+                if (!ok.exists()) {
+                    copyAssets("model-pt", dst);
+                    new FileOutputStream(ok).close();
+                }
+                org.vosk.Model m = new org.vosk.Model(dst.getAbsolutePath());
+                JSONArray g = new JSONArray();
+                for (String w : GRAM) g.put(w);
+                org.vosk.Recognizer r = new org.vosk.Recognizer(m, 16000f, g.toString());
+                org.vosk.android.SpeechService svc = new org.vosk.android.SpeechService(r, 16000f);
+                svc.startListening(new org.vosk.android.RecognitionListener() {
+                    @Override public void onPartialResult(String h) {
+                        if (!voskWant) return;
+                        String t = voskText(h, "partial");
+                        if (!t.isEmpty()) js("__sr('partial'," + JSONObject.quote(t) + ")");
+                    }
+                    @Override public void onResult(String h) { fin(h); }
+                    @Override public void onFinalResult(String h) { fin(h); }
+                    private void fin(String h) {
+                        if (!voskWant) return;
+                        String t = voskText(h, "text");
+                        if (t.isEmpty()) return;
+                        voskWant = false;
+                        js("__sr('final'," + JSONObject.quote(t) + ")");
+                    }
+                    @Override public void onError(Exception e) { voskReady = false; voskFailed = true; js("__micState('fail')"); }
+                    @Override public void onTimeout() { }
+                });
+                vsvc = svc;
+                voskReady = true;
+                js("window.__micState&&__micState('ready')");
+            } catch (Throwable e) {
+                voskFailed = true;
+                js("window.__micState&&__micState('fail')");
+            } finally { voskLoading = false; }
+        }).start();
+    }
+
+    private static String voskText(String json, String key) {
+        try {
+            String t = new JSONObject(json).optString(key, "").replace("[unk]", " ").trim().replaceAll("\\s+", " ");
+            return t;
+        } catch (Exception e) { return ""; }
+    }
+
+    private void copyAssets(String src, File dst) throws Exception {
+        String[] list = getAssets().list(src);
+        if (list == null || list.length == 0) {
+            dst.getParentFile().mkdirs();
+            try (InputStream in = getAssets().open(src); OutputStream out = new FileOutputStream(dst)) {
+                byte[] b = new byte[65536]; int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            }
+            return;
+        }
+        dst.mkdirs();
+        for (String f : list) copyAssets(src + "/" + f, new File(dst, f));
+    }
     private SharedPreferences prefs;
     private volatile AudioTrack track;
     private volatile int activeAiId = -1;
@@ -105,6 +176,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (tts != null) { tts.stop(); tts.shutdown(); }
         if (sr != null) { sr.destroy(); }
+        if (vsvc != null) { try { vsvc.shutdown(); } catch (Exception e) { } }
         super.onDestroy();
     }
 
@@ -485,6 +557,8 @@ public class MainActivity extends Activity {
         public void listen() {
             runOnUiThread(() -> {
                 if (!hasMic()) { js("__sr('error','9')"); return; }
+                initVosk();
+                if (voskReady) { try { vsvc.setPause(false); } catch (Exception e) { } voskWant = true; return; }
                 if (!SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) { js("__sr('error','unavailable')"); return; }
                 if (sr == null) {
                 sr = SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
@@ -633,13 +707,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void micOff() {
+            runOnUiThread(() -> { voskWant = false; if (vsvc != null) { try { vsvc.setPause(true); } catch (Exception e) { } } });
+        }
+
+        @JavascriptInterface
         public void stopListening() {
-            runOnUiThread(() -> { if (sr != null) sr.stopListening(); });
+            runOnUiThread(() -> { voskWant = false; if (sr != null) sr.stopListening(); });
         }
 
         @JavascriptInterface
         public void cancelListening() {
-            runOnUiThread(() -> { if (sr != null) sr.cancel(); });
+            runOnUiThread(() -> { voskWant = false; if (sr != null) sr.cancel(); });
         }
 
         @JavascriptInterface
