@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
 
     /* ---------- voz neural embutida (sherpa-onnx + Piper) ---------- */
     private static final String[][] NV = {
-        {"faber", "Faber · Brasil · masculina"}, {"dora", "Dora · Brasil · feminina"}, {"alex", "Alex · Brasil · masculina"}};
+        {"faber", "Faber · Brasil"}};
 
     private String curN() {
         String c = prefs.getString("nvoice", "faber");
