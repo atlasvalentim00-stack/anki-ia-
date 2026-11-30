@@ -155,7 +155,9 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("ankivoz", Context.MODE_PRIVATE);
 
-        web = new WebView(this);
+        web = new WebView(this) {
+            @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(android.view.View.VISIBLE); }
+        };
         setContentView(web);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -726,6 +728,37 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
+        @JavascriptInterface
+        public void session(final boolean on) {
+            runOnUiThread(() -> {
+                Intent si = new Intent(MainActivity.this, KeepService.class);
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                if (on) {
+                    java.util.ArrayList<String> need = new java.util.ArrayList<>();
+                    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) need.add("android.permission.POST_NOTIFICATIONS");
+                    if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) need.add("android.permission.BLUETOOTH_CONNECT");
+                    if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 2);
+                    try { startForegroundService(si); } catch (Exception e) { }
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            if (checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED) {
+                                for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices())
+                                    if (d.getType() == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { am.setCommunicationDevice(d); break; }
+                            }
+                        } else if (am.isBluetoothScoAvailableOffCall()) { am.startBluetoothSco(); am.setBluetoothScoOn(true); }
+                    } catch (Exception e) { }
+                } else {
+                    try { stopService(si); } catch (Exception e) { }
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+                        else { am.setBluetoothScoOn(false); am.stopBluetoothSco(); }
+                    } catch (Exception e) { }
+                }
             });
         }
 

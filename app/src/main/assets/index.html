@@ -566,6 +566,7 @@ async function session(auto){
   const deckId=$("deck").value;
   const n=Math.max(1,Math.min(200,+$("nSess").value||20));
   LS("deck",deckId);LS("n",String(n));
+  try{A.session(true)}catch(e){}
   S={stop:false,done:0,max:n,skip:new Set(),pre:null,off:true,noMic:false,warn:"",deck:deckId};
   warmFixed();
   $("vHome").classList.add("hide");$("vStudy").classList.remove("hide");
@@ -583,7 +584,7 @@ async function session(auto){
     else if(r==="ok")S.done++;
   }
   A.stopSpeaking();cancelListen();
-  const feitos=S.done,warn=S.warn;S=null;try{A.micOff()}catch(e){}
+  const feitos=S.done,warn=S.warn;S=null;try{A.micOff();A.session(false)}catch(e){}
   $("vStudy").classList.add("hide");$("vHome").classList.remove("hide");
   $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(warn?"\n"+warn:"");
   loadDecks(true);
