@@ -111,6 +111,8 @@ public class MainActivity extends Activity {
 
     private static boolean isBt(int t) { return t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == 26 /* BLE_HEADSET */ || t == 27 /* BLE_SPEAKER */; }
 
+    private void diag(String m) { js("window.__diag&&__diag(" + JSONObject.quote(m) + ")"); }
+
     private void routeBt() {
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -262,11 +264,12 @@ public class MainActivity extends Activity {
                     @Override public void onStart(String id) { speaking = true; if (!bargeIn) micPause(true); }
                     @Override public void onDone(String id) { speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); js("__tts(" + id + ")"); }
                     @Override public void onError(String id) { speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); js("__tts(" + id + ")"); }
+                    @Override public void onError(String id, int code) { speaking = false; speechEnd = System.currentTimeMillis(); diag("Erro de voz do Android (codigo " + code + ")"); js("__tts(" + id + ")"); }
                     @Override public void onStop(String id, boolean interrupted) { speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); js("__tts(" + id + ")"); }
                 });
                 ttsReady = true;
                 js("window.__ttsReload&&window.__ttsReload()");
-            }
+            } else { diag("Motor de voz nao iniciou (status " + status + "). Abra Configuracoes > Motor de voz."); }
         };
         tts = eng.isEmpty() ? new TextToSpeech(this, l) : new TextToSpeech(this, l, eng);
         if (old != null) { try { old.shutdown(); } catch (Exception e) { } }
@@ -648,9 +651,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speak(final String text, final int id) {
             stopAi();
-            if (!ttsReady) { js("__tts(" + id + ")"); return; }
+            if (!ttsReady) { diag("Voz ainda nao pronta. Aguarde ou escolha outro motor em Configuracoes."); js("__tts(" + id + ")"); return; }
             speaking = true; if (!bargeIn) micPause(true);
-            runOnUiThread(() -> tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)));
+            runOnUiThread(() -> {
+                int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id));
+                if (r != TextToSpeech.SUCCESS) { speaking = false; diag("A voz recusou falar (codigo " + r + "). Troque o motor de voz."); js("__tts(" + id + ")"); }
+                else {
+                    android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    if (am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == 0) diag("Volume de midia esta zerado. Aumente o volume.");
+                }
+            });
         }
 
         @JavascriptInterface

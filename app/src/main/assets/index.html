@@ -249,6 +249,7 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
 <div id="splash"><div id="spBox"></div><div id="spTitle">ANKIA</div><div id="spSub">Bem-vindo</div></div>
 <main>
 <section id="vMenu">
+  <div id="diagBox" class="hide" style="border:1px solid #ff7b7b;color:#ffb0b0;border-radius:12px;padding:10px 12px;font-size:12px;margin-bottom:12px"></div>
   <div class="top"><div class="logo">🎧</div><div><h1>Anki por Voz</h1><span class="pill">100% offline</span></div></div>
   <button class="menuBtn" data-go="vHome"><span class="mi">🎙</span><span><b>Resolução de questões</b><small>Estudar seus cards por voz</small></span></button>
   <button class="menuBtn" data-go="vSettings"><span class="mi">⚙️</span><span><b>Configurações</b><small>Voz, cor, microfone</small></span></button>
@@ -336,6 +337,8 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
 <script>
 (function(){
 "use strict";
+window.addEventListener("error",e=>{try{const d=document.getElementById("diagBox");if(d){d.textContent="⚠ Erro no app: "+(e.message||"")+" (linha "+(e.lineno||"?")+")";d.classList.remove("hide")}}catch(x){}});
+window.addEventListener("unhandledrejection",e=>{try{const d=document.getElementById("diagBox");if(d){d.textContent="⚠ Erro no app: "+(e.reason&&e.reason.message||e.reason);d.classList.remove("hide")}}catch(x){}});
 const $=id=>document.getElementById(id);
 const A=window.Android;
 const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
@@ -414,6 +417,7 @@ async function say(text){
   if(S&&my===sayTok)setOrb("idle");
 }
 let srRes=null,listening=false;
+window.__diag=m=>{window.__dg=m;const d=$("diagBox");if(d){d.textContent="⚠ "+m;d.classList.remove("hide")}if(S)setStatus("⚠ "+m,false)};
 window.__micInfo=m=>{window.__micI=m;if(S)setStatus(m,false)};
 window.__micState=k=>{window.__mic=k;if(S)setStatus(k==='ready'?'Microfone offline pronto':'Microfone offline indisponível, usando o do Android',false)};
 window.__sr=(k,t)=>{
