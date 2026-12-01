@@ -535,6 +535,7 @@ public class MainActivity extends Activity {
     }
 
     private static final ThreadLocal<Integer> LAST = new ThreadLocal<>();
+    private volatile String aiWhy = "";
     private java.util.List<String> noteCache = new ArrayList<>();
 
     private static byte lin2ulaw(int s) {
@@ -604,7 +605,7 @@ public class MainActivity extends Activity {
                     return new Object[]{raw, rate};
                 }
             }
-            if (!allowNet || key == null || key.isEmpty() || !isOnline()) return null;
+            if (!allowNet || key == null || key.isEmpty() || !isOnline()) { aiWhy = key == null || key.isEmpty() ? "sem chave" : "sem internet"; return null; }
             JSONObject body = new JSONObject();
             String prompt = "Leia em português do Brasil como um apresentador de podcast: voz natural, calorosa e expressiva, ritmo de conversa com pausas naturais e entonação variada. Deixe a emoção combinar com o texto: animado e vibrante ao parabenizar, acolhedor ao consolar, claro e didático ao explicar. Não diga nada além do texto. Texto: " + text;
             body.put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))));
@@ -612,17 +613,24 @@ public class MainActivity extends Activity {
                     .put("responseModalities", new JSONArray().put("AUDIO"))
                     .put("speechConfig", new JSONObject().put("voiceConfig", new JSONObject()
                             .put("prebuiltVoiceConfig", new JSONObject().put("voiceName", voice)))));
-            HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
-            h.setRequestMethod("POST");
-            h.setConnectTimeout(6000);
-            h.setReadTimeout(14000);
-            h.setRequestProperty("content-type", "application/json");
-            h.setRequestProperty("x-goog-api-key", key);
-            h.setDoOutput(true);
-            try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
-            int rc = h.getResponseCode();
-            LAST.set(rc);
-            if (rc != 200) return null;
+            HttpURLConnection h = null;
+            int rc = 0;
+            String[] ms = model.equals("gemini-2.5-flash-preview-tts") ? new String[]{model} : new String[]{model, "gemini-2.5-flash-preview-tts"};
+            for (String mm : ms) {
+                h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models/" + mm + ":generateContent").openConnection();
+                h.setRequestMethod("POST");
+                h.setConnectTimeout(6000);
+                h.setReadTimeout(14000);
+                h.setRequestProperty("content-type", "application/json");
+                h.setRequestProperty("x-goog-api-key", key);
+                h.setDoOutput(true);
+                try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
+                rc = h.getResponseCode();
+                LAST.set(rc);
+                if (rc == 200) break;
+                if (rc != 400 && rc != 404) break;
+            }
+            if (rc != 200) { aiWhy = rc == 429 ? "cota do Gemini esgotada" : (rc == 401 || rc == 403 ? "chave recusada (" + rc + ")" : "erro " + rc + " do Gemini"); return null; }
             JSONObject r = new JSONObject(read(h.getInputStream()));
             JSONObject part = r.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0);
             JSONObject inl = part.has("inlineData") ? part.getJSONObject("inlineData") : part.getJSONObject("inline_data");
@@ -642,6 +650,7 @@ public class MainActivity extends Activity {
             }
             return new Object[]{pcm, rate};
         } catch (Exception e) {
+            aiWhy = e instanceof java.net.SocketTimeoutException ? "o Gemini demorou" : "falha de rede";
             return null;
         }
     }
@@ -1282,9 +1291,11 @@ public class MainActivity extends Activity {
                 if (gen != playGen) return;
                 if (r == null) {
                     activeAiId = -1;
+                    js("window.__vsrc&&__vsrc(" + JSONObject.quote("Voz offline (Faber): " + aiWhy) + ")");
                     speakNeural(text, id);
                     return;
                 }
+                js("window.__vsrc&&__vsrc('Voz online ativa')");
                 playPcm((byte[]) r[0], (Integer) r[1], id, gen);
             }).start();
         }

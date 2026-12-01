@@ -348,7 +348,7 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
   <div class="hud" id="qBox"><div class="hl">PERGUNTA</div><div class="front" id="sFront"></div></div>
   <div class="hud" id="sAnsBox"><div class="hl">RESPOSTA</div><div id="sVerdict"></div><div id="sAns" class="wait">Aguardando você responder ou dizer "pode"…</div><div id="sInt" class="ints"></div><div id="sSchemaBox" class="hide"><div class="hl">ESQUEMA</div><iframe id="sSchema" sandbox="allow-same-origin" scrolling="yes"></iframe></div></div>
   <div id="sLog" class="chat"></div>
-  <div class="status" id="sStatus"></div>
+  <div class="status" id="sStatus"></div><div id="vsTag" class="mut" style="text-align:center;font-size:12px;min-height:16px"></div>
   <div class="dock">
     <details class="typed"><summary>⌨ Controles manuais</summary>
       <div class="chips" style="margin-top:8px"><button id="bAns" class="chip">Resposta</button><button id="bRep" class="chip">Repetir</button><button id="bSkip" class="chip">Pular</button><button id="bStop" class="chip">Pausar</button></div>
@@ -456,6 +456,7 @@ function prepSpeech(x){
 }
 function speakNow(text,id){
   text=spellAcr(prepSpeech(text));
+  try{const v0=voiceCfg();if(v0.on&&!aiVoiceOK())window.__vsrc(!jget("keys").gemini?"Voz offline (Faber): falta a chave do Gemini":"Voz offline (Faber): sem internet")}catch(e){}
   if(aiVoiceOK()){try{const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice);return}catch(e){}}
   if(neuralOn()){try{A.speakN(String(text).slice(0,3500),id);return}catch(e){}}
   A.speak(String(text).slice(0,3500),id);
@@ -681,6 +682,7 @@ function renderStats(){
 try{renderStats()}catch(e){}
 /* ---------- sessão ---------- */
 let S=null,pendingResolve=null;
+window.__vsrc=m=>{window.__vs=m;try{$("vsTag").textContent=m}catch(e){}};
 function setStatus(t,pulse){$("sStatus").textContent=t;$("sStatus").classList.toggle("pulse",!!pulse)}
 function logMsg(who,t){const p=document.createElement("div");p.className="b "+(who==="Você"?"me":who==="Resposta"?"ans":"ai");if(p.className!=="b me"){const w=document.createElement("div");w.className="who";w.textContent=who==="Resposta"?"Resposta oficial":who.replace("IA (","IA · ").replace(")","");p.appendChild(w)}p.appendChild(document.createTextNode(t));$("sLog").appendChild(p);$("sLog").scrollTop=$("sLog").scrollHeight}
 function waitTap(){return new Promise(r=>{pendingResolve=r})}
@@ -1048,6 +1050,7 @@ $("autoSel").addEventListener("change",()=>LS("auto2",$("autoSel").value));
 $("aivoiceSel").value=LS("aivoice")==="1"?"1":"0";
 $("aivoiceSel").addEventListener("change",()=>{LS("aivoice",$("aivoiceSel").value);gInfo()});
 $("gKey").value=jget("keys").gemini||"";
+$("gKey").addEventListener("input",()=>{const k=jget("keys");const v=$("gKey").value.trim();if(v)k.gemini=v;else delete k.gemini;LS("keys",JSON.stringify(k));gInfo()});
 $("gKey").addEventListener("change",()=>{const k=jget("keys");const v=$("gKey").value.trim();if(v)k.gemini=v;else delete k.gemini;LS("keys",JSON.stringify(k));gInfo()});
 function gInfo(){const k=jget("keys").gemini,on=LS("aivoice")==="1";$("gMsg").textContent=!on?"Voz online desligada.":!k?"Ligada, mas falta a chave. Por enquanto usa a Faber.":"Pronta. Com internet usa a voz online; sem internet, a Faber.";}
 gInfo();
