@@ -24,7 +24,7 @@ jobs:
           mkdir -p app/src/main/assets
           mv vosk-model-small-pt-0.3 app/src/main/assets/model-pt
           du -sh app/src/main/assets/model-pt
-      - name: Baixar biblioteca e vozes neurais (sherpa-onnx, Kokoro: Dora, Alex e Santa)
+      - name: Baixar biblioteca e vozes neurais (sherpa-onnx e Kokoro com Dora, Alex e Santa)
         run: |
           set -e
           mkdir -p app/libs app/src/main/assets/voz
