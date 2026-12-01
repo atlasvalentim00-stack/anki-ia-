@@ -733,6 +733,7 @@ async function runCard(c){
   prefetchVoice([ansText]);
   setTimeout(()=>{try{if(!S)return;const raw=A.next(S.deck,[...S.skip,c.noteId+":"+c.ord].join(","));if(!raw||raw.startsWith("ERR"))return;const n=JSON.parse(raw);prefetchVoice(qOf(cleanCard(n)))}catch(e){}},3000);
   await sayB(q);
+  if(S&&!S.stop)await chime();
   while(!S.stop){
     const t=await nextInput();
     if(S.stop)return "stop";
