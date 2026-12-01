@@ -606,7 +606,7 @@ public class MainActivity extends Activity {
             }
             if (!allowNet || key == null || key.isEmpty() || !isOnline()) return null;
             JSONObject body = new JSONObject();
-            String prompt = "Fale em português do Brasil como o J.A.R.V.I.S., o assistente de IA do Homem de Ferro: voz masculina grave, calma, elegante e polida, ritmo pausado, confiança tranquila e um leve toque de sofisticação britânica, sem soar robótico. Diga: " + text;
+            String prompt = "Leia em português do Brasil como um apresentador de podcast: voz natural, calorosa e expressiva, ritmo de conversa com pausas naturais e entonação variada. Deixe a emoção combinar com o texto: animado e vibrante ao parabenizar, acolhedor ao consolar, claro e didático ao explicar. Não diga nada além do texto. Texto: " + text;
             body.put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))));
             body.put("generationConfig", new JSONObject()
                     .put("responseModalities", new JSONArray().put("AUDIO"))
@@ -614,8 +614,8 @@ public class MainActivity extends Activity {
                             .put("prebuiltVoiceConfig", new JSONObject().put("voiceName", voice)))));
             HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
             h.setRequestMethod("POST");
-            h.setConnectTimeout(12000);
-            h.setReadTimeout(30000);
+            h.setConnectTimeout(6000);
+            h.setReadTimeout(14000);
             h.setRequestProperty("content-type", "application/json");
             h.setRequestProperty("x-goog-api-key", key);
             h.setDoOutput(true);
@@ -684,10 +684,11 @@ public class MainActivity extends Activity {
                 try { tr.stop(); } catch (Exception e) { }
                 try { tr.release(); } catch (Exception e) { }
                 activeAiId = -1;
+                speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater();
                 js("__tts(" + id + ")");
             }
         } catch (Exception e) {
-            if (gen == playGen) { activeAiId = -1; js("__tts(" + id + ")"); }
+            if (gen == playGen) { activeAiId = -1; speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); js("__tts(" + id + ")"); }
         }
     }
 
@@ -1055,6 +1056,43 @@ public class MainActivity extends Activity {
             return n;
         }
 
+        /** Sinal sonoro suave (como o da Alexa) para indicar a hora de falar. */
+        @JavascriptInterface
+        public void chime(final int id) {
+            nStop();
+            stopAi();
+            runOnUiThread(() -> { if (tts != null) tts.stop(); });
+            speaking = true;
+            if (!bargeIn) micPause(true);
+            new Thread(() -> {
+                AudioTrack tr = null;
+                try {
+                    final int sr = 24000;
+                    int lead = sr * 15 / 100, n1 = sr * 13 / 100, n2 = sr * 22 / 100;
+                    short[] pcm = new short[lead + n1 + n2 + sr / 20];
+                    double[] fr = {784.0, 1046.5};
+                    for (int i = 0; i < n1 + n2; i++) {
+                        int k = i < n1 ? 0 : 1;
+                        int j = k == 0 ? i : i - n1;
+                        int len = k == 0 ? n1 : n2;
+                        double env = Math.min(1.0, j / (sr * 0.012)) * Math.exp(-3.2 * j / (double) len);
+                        double v = Math.sin(2 * Math.PI * fr[k] * i / sr) + 0.25 * Math.sin(4 * Math.PI * fr[k] * i / sr);
+                        pcm[lead + i] = (short) (v * env * 7000);
+                    }
+                    tr = new AudioTrack.Builder()
+                            .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                            .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                            .setBufferSizeInBytes(pcm.length * 2).setTransferMode(AudioTrack.MODE_STATIC).build();
+                    tr.write(pcm, 0, pcm.length);
+                    tr.play();
+                    Thread.sleep(pcm.length * 1000L / sr + 120);
+                } catch (Exception e) { }
+                if (tr != null) { try { tr.stop(); } catch (Exception e) { } try { tr.release(); } catch (Exception e) { } }
+                speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater();
+                js("__tts(" + id + ")");
+            }).start();
+        }
+
         @JavascriptInterface
         public void setMood(String m) { mood = m == null ? "" : m; }
 
@@ -1232,19 +1270,19 @@ public class MainActivity extends Activity {
         /** Fala com a voz natural do Gemini (com cache). Sem rede e sem cache, cai na voz do aparelho. */
         @JavascriptInterface
         public void speakAI(final int id, final String text, final String key, final String model, final String voice) {
+            nStop();
             stopAi();
             runOnUiThread(() -> { if (tts != null) tts.stop(); });
             final int gen = playGen;
             activeAiId = id;
+            speaking = true;
+            if (!bargeIn) micPause(true);
             new Thread(() -> {
                 Object[] r = loadOrFetchVoice(text, key, model, voice, true);
                 if (gen != playGen) return;
                 if (r == null) {
                     activeAiId = -1;
-                    runOnUiThread(() -> {
-                        if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id));
-                        else js("__tts(" + id + ")");
-                    });
+                    speakNeural(text, id);
                     return;
                 }
                 playPcm((byte[]) r[0], (Integer) r[1], id, gen);

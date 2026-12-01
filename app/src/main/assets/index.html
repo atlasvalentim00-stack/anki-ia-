@@ -287,11 +287,14 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
     <select id="treinoSel"><option value="0">Desligado: leitura completa, tela ligada</option><option value="1">Ligado: respostas curtas e tela pode apagar</option></select>
     <label>Início</label>
     <select id="autoSel"><option value="0">Mostrar o menu ao abrir o app</option><option value="1">Começar a estudar sozinho ao abrir</option></select>
-    <div class="hide"><label>Tipo de voz</label>
-    <select id="aivoiceSel"><option value="1">Natural (Gemini): mais humana, precisa da chave do Gemini</option><option value="0">Voz do aparelho</option></select>
-    <label>Voz natural</label>
+    <label>Voz online (opcional, estilo podcast)</label>
+    <select id="aivoiceSel"><option value="0">Desligada: só a voz offline (Faber)</option><option value="1">Ligada quando houver internet; sem internet usa a Faber</option></select>
+    <label>Chave do Google Gemini (fica só neste aparelho)</label>
+    <input id="gKey" type="password" autocomplete="off" placeholder="cole aqui a chave">
+    <label>Voz online</label>
     <select id="gvoiceSel"></select>
-    <div id="provBox"></div>
+    <div id="gMsg" class="mut" style="margin:6px 0 10px"></div>
+    <div class="hide"><div id="provBox"></div>
     <button id="btnKey" class="btn">Salvar</button>
     <div id="keyMsg" class="mut" style="margin-top:8px"></div></div>
   <div class="hide"><select id="engineSel"></select><button id="btnTtsSet"></button></div>
@@ -409,9 +412,9 @@ function showSchema(html){
 /* ---------- ponte nativa ---------- */
 const cbs={};let seq=0;
 window.__tts=id=>{const r=cbs["t"+id];if(r){delete cbs["t"+id];r()}};
-const VOICES=["Charon","Orus","Alnilam","Algieba","Iapetus","Umbriel","Fenrir","Puck","Kore","Aoede"];
-function voiceCfg(){return {on:LS("aivoice")!=="0",voice:LS("gvoice2")||"Charon",model:LS("gtts")||"gemini-3.1-flash-tts-preview"}}
-function aiVoiceOK(){return false;/* modo offline */const v=voiceCfg(),k=jget("keys").gemini;return !!(v.on&&k&&A.speakAI)}
+const VOICES=["Aoede","Kore","Leda","Zephyr","Sulafat","Puck","Charon","Orus","Algieba","Fenrir"];
+function voiceCfg(){return {on:LS("aivoice")==="1",voice:LS("gvoice2")||"Charon",model:LS("gtts")||"gemini-3.1-flash-tts-preview"}}
+function aiVoiceOK(){try{const v=voiceCfg(),k=jget("keys").gemini;return !!(v.on&&k&&A.speakAI&&A.online())}catch(e){return false}}
 
 /* ---------- siglas: soletrar letra por letra ---------- */
 const LETRA={A:"á",B:"bê",C:"cê",D:"dê",E:"é",F:"éfe",G:"gê",H:"agá",I:"i",J:"jota",K:"cá",L:"éle",M:"ême",N:"êne",O:"ó",P:"pê",Q:"quê",R:"érre",S:"ésse",T:"tê",U:"u",V:"vê",W:"dáblio",X:"xis",Y:"ípsilon",Z:"zê"};
@@ -453,9 +456,9 @@ function prepSpeech(x){
 }
 function speakNow(text,id){
   text=spellAcr(prepSpeech(text));
+  if(aiVoiceOK()){try{const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice);return}catch(e){}}
   if(neuralOn()){try{A.speakN(String(text).slice(0,3500),id);return}catch(e){}}
-  if(aiVoiceOK()){const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice)}
-  else A.speak(String(text).slice(0,3500),id);
+  A.speak(String(text).slice(0,3500),id);
 }
 function chunks(text){
   text=String(text||"").trim();if(text.length<110)return [text];
@@ -472,11 +475,12 @@ function ansOf(c){return spoken(c.back)||"Este card não tem resposta."}
 function setOrb(s){const o=$("orb");if(o)o.className="orb "+s}
 function sayOne(c){return new Promise(res=>{const id=++seq;cbs["t"+id]=res;speakNow(c,id)})}
 let sayTok=0;
+function chime(){return new Promise(res=>{const id=++seq;cbs["t"+id]=res;try{A.chime(id)}catch(e){res()}})}
 async function sayMood(text,m){try{A.setMood(m)}catch(e){}try{await say(text)}finally{try{A.setMood("")}catch(e){}}}
 async function say(text){
   const my=++sayTok;setOrb("speak");
   try{if(S){const x=(Array.isArray(text)?text.filter(Boolean).join(" "):String(text));if(x.length>30)S.lastBig=x}}catch(e){}
-  if(Array.isArray(text)&&neuralOn())text=text.filter(Boolean).map(x=>{x=String(x).trim();return /[.!?…]$/.test(x)?x:x+"."}).join(" ");
+  if(Array.isArray(text)&&(neuralOn()||aiVoiceOK()))text=text.filter(Boolean).map(x=>{x=String(x).trim();return /[.!?…]$/.test(x)?x:x+"."}).join(" ");
   const cs=[];(Array.isArray(text)?text:[text]).forEach(sg=>{sg=String(sg);let k=[sg];try{if(aiVoiceOK())k=chunks(sg)}catch(e){}k.forEach(x=>cs.push(x))});
   try{if(cs.length>1&&A.online())cs.slice(1).forEach(prefetchOne)}catch(e){}
   for(let i=0;i<cs.length;i++){if(i>0&&(my!==sayTok||(S&&S.stop)))break;await sayOne(cs[i])}
@@ -717,7 +721,7 @@ async function runCard(c){
   const kv=keyVerdict(c.key);
   const q=qOf(c);
   const T=LS("treino")==="1";
-  const gp=T?"Nota?":"Como foi?";
+  const gp="";
   const brief=x=>{x=String(x);if(!T||x.length<=170)return x;const m=x.slice(0,170).match(/^[\s\S]*[.!?;]/);return m&&m[0].length>60?m[0]:x.slice(0,170)};
   const ansSay=brief(ansText);
   $("sFront").textContent=c.front;$("sLog").innerHTML="";
@@ -732,14 +736,14 @@ async function runCard(c){
     showSchema(c.schema);
   }
   setStatus("Lendo o card…",true);
-  prefetchVoice([ansText,gp]);
+  prefetchVoice([ansText]);
   setTimeout(()=>{try{if(!S)return;const raw=A.next(S.deck,[...S.skip,c.noteId+":"+c.ord].join(","));if(!raw||raw.startsWith("ERR"))return;const n=JSON.parse(raw);prefetchVoice(qOf(cleanCard(n)))}catch(e){}},3000);
   await sayB(q);
   while(!S.stop){
     const t=await nextInput();
     if(S.stop)return "stop";
     if(!t){
-      empties++;if(revealed&&!S.stop){try{A.restartMic()}catch(e){}await say(gp)}continue;
+      empties++;if(revealed&&!S.stop){try{A.restartMic()}catch(e){}await chime()}continue;
     }
     empties=0;logMsg("Você",t);
     const g=parseGrade(t);
@@ -759,18 +763,19 @@ async function runCard(c){
     if(cmd==="last"){await sayB(S.lastBig||q);continue}
     if(cmd==="mark"){const ok=(()=>{try{return A.tagNote(String(c.noteId),"revisar::marcado")}catch(e){return false}})();await say(ok?"Marcado para revisar.":"Não consegui marcar.");continue}
     if(cmd==="susp"){await say("Suspender este card. Diga sim para confirmar.");const r=await nextInput();if(/\b(sim|confirmo|confirma|pode)\b/.test(norm(r||""))){const ok=(()=>{try{return A.suspendCard(String(c.noteId),c.ord)}catch(e){return false}})();if(ok){S.skip.add(c.noteId+":"+c.ord);await say("Card suspenso.");return "skip"}await say("Não consegui suspender.")}else await say("Ok, mantido.");continue}
-    if(cmd==="pause"){await doPause();if(S.stop)return "stop";await say(revealed?gp:q);continue}
+    if(cmd==="pause"){await doPause();if(S.stop)return "stop";if(revealed)await chime();else await say(q);continue}
     if(cmd==="rep"){const n=norm(t);await sayB(/\b(pergunta|questao|card|enunciado)\b/.test(n)?q:/\b(resposta|gabarito)\b/.test(n)?ansText:(revealed?ansText:q));continue}
-    if(cmd==="ans"){showAns();await sayB([ansSay,gp]);continue}
+    if(cmd==="ans"){showAns();await sayB([ansSay]);await chime();continue}
     const vd=verdictOf(t);
     if(vd&&c.key){
-      if(revealed){await say(gp);continue}
+      if(revealed){await chime();continue}
       S.got=kv?(vd===kv?"você acertou":"você errou"):"";
       if(kv)c._hit=(vd===kv);
       showAns();
       const lead=kv?(vd===kv?(T?"Certo.":pickMsg(HIT)+" É "+kv+"."):(T?"Errou. É "+kv+".":pickMsg(MISS)+" O gabarito é "+kv+".")):"";
-      if(lead&&!T){await sayMood(lead,vd===kv?"happy":"calm");if(S&&!S.stop)await sayB([ansSay,gp])}
-      else await sayB([lead,ansSay,gp].filter(Boolean));
+      if(lead&&!T){await sayMood(lead,vd===kv?"happy":"calm");if(S&&!S.stop)await sayB([ansSay])}
+      else await sayB([lead,ansSay].filter(Boolean));
+      if(S&&!S.stop)await chime();
       S.got="";continue;
     }
     if(S.off||!aiAvailable()){
@@ -1040,12 +1045,16 @@ $("btnTtsSet").addEventListener("click",()=>A.openTtsSettings());
 $("btnVoice").addEventListener("click",()=>speakNow("Oi! Eu sou a sua IA do Anki. Vamos estudar juntos?",++seq));
 $("autoSel").value=LS("auto2")==="1"?"1":"0";
 $("autoSel").addEventListener("change",()=>LS("auto2",$("autoSel").value));
-$("aivoiceSel").value=LS("aivoice")==="0"?"0":"1";
-$("aivoiceSel").addEventListener("change",()=>LS("aivoice",$("aivoiceSel").value));
+$("aivoiceSel").value=LS("aivoice")==="1"?"1":"0";
+$("aivoiceSel").addEventListener("change",()=>{LS("aivoice",$("aivoiceSel").value);gInfo()});
+$("gKey").value=jget("keys").gemini||"";
+$("gKey").addEventListener("change",()=>{const k=jget("keys");const v=$("gKey").value.trim();if(v)k.gemini=v;else delete k.gemini;LS("keys",JSON.stringify(k));gInfo()});
+function gInfo(){const k=jget("keys").gemini,on=LS("aivoice")==="1";$("gMsg").textContent=!on?"Voz online desligada.":!k?"Ligada, mas falta a chave. Por enquanto usa a Faber.":"Pronta. Com internet usa a voz online; sem internet, a Faber.";}
+gInfo();
 $("bargeSel").value=LS("bargeV2")||"0";try{A.setBarge(bargeOn())}catch(e){}$("bargeSel").addEventListener("change",()=>{LS("bargeV2",$("bargeSel").value);try{A.setBarge(bargeOn())}catch(e){}});
 $("uiColor").value=LS("uicolor")||"#9fd8e8";$("uiColor").addEventListener("input",()=>{LS("uicolor",$("uiColor").value);if(window.__uiColor)window.__uiColor()});
 VOICES.forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;$("gvoiceSel").appendChild(o)});
-$("gvoiceSel").value=LS("gvoice2")||"Charon";
+$("gvoiceSel").value=LS("gvoice2")||"Aoede";
 $("gvoiceSel").addEventListener("change",()=>{LS("gvoice2",$("gvoiceSel").value);speakNow("Sistemas online. Esta é a minha voz. Vamos estudar?",++seq)});
 
 /* ---------- abertura ---------- */
