@@ -287,13 +287,6 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
     <select id="treinoSel"><option value="0">Desligado: leitura completa, tela ligada</option><option value="1">Ligado: respostas curtas e tela pode apagar</option></select>
     <label>Início</label>
     <select id="autoSel"><option value="0">Mostrar o menu ao abrir o app</option><option value="1">Começar a estudar sozinho ao abrir</option></select>
-    <label>Voz online (opcional, estilo podcast)</label>
-    <select id="aivoiceSel"><option value="0">Desligada: só a voz offline (Faber)</option><option value="1">Ligada quando houver internet; sem internet usa a Faber</option></select>
-    <label>Chave do Google Gemini (fica só neste aparelho)</label>
-    <input id="gKey" type="password" autocomplete="off" placeholder="cole aqui a chave">
-    <label>Voz online</label>
-    <select id="gvoiceSel"></select>
-    <div id="gMsg" class="mut" style="margin:6px 0 10px"></div>
     <div class="hide"><div id="provBox"></div>
     <button id="btnKey" class="btn">Salvar</button>
     <div id="keyMsg" class="mut" style="margin-top:8px"></div></div>
@@ -414,7 +407,7 @@ const cbs={};let seq=0;
 window.__tts=id=>{const r=cbs["t"+id];if(r){delete cbs["t"+id];r()}};
 const VOICES=["Aoede","Kore","Leda","Zephyr","Sulafat","Puck","Charon","Orus","Algieba","Fenrir"];
 function voiceCfg(){return {on:LS("aivoice")==="1",voice:LS("gvoice2")||"Charon",model:LS("gtts")||"gemini-3.1-flash-tts-preview"}}
-function aiVoiceOK(){try{const v=voiceCfg(),k=jget("keys").gemini;return !!(v.on&&k&&A.speakAI&&A.online())}catch(e){return false}}
+function aiVoiceOK(){return false}
 
 /* ---------- siglas: soletrar letra por letra ---------- */
 const LETRA={A:"á",B:"bê",C:"cê",D:"dê",E:"é",F:"éfe",G:"gê",H:"agá",I:"i",J:"jota",K:"cá",L:"éle",M:"ême",N:"êne",O:"ó",P:"pê",Q:"quê",R:"érre",S:"ésse",T:"tê",U:"u",V:"vê",W:"dáblio",X:"xis",Y:"ípsilon",Z:"zê"};
@@ -456,7 +449,6 @@ function prepSpeech(x){
 }
 function speakNow(text,id){
   text=spellAcr(prepSpeech(text));
-  try{const v0=voiceCfg();if(v0.on&&!aiVoiceOK())window.__vsrc(!jget("keys").gemini?"Voz offline (Faber): falta a chave do Gemini":"Voz offline (Faber): sem internet")}catch(e){}
   if(aiVoiceOK()){try{const v=voiceCfg();A.speakAI(id,String(text).slice(0,1500),jget("keys").gemini,v.model,v.voice);return}catch(e){}}
   if(neuralOn()){try{A.speakN(String(text).slice(0,3500),id);return}catch(e){}}
   A.speak(String(text).slice(0,3500),id);
@@ -1047,18 +1039,12 @@ $("btnTtsSet").addEventListener("click",()=>A.openTtsSettings());
 $("btnVoice").addEventListener("click",()=>speakNow("Oi! Eu sou a sua IA do Anki. Vamos estudar juntos?",++seq));
 $("autoSel").value=LS("auto2")==="1"?"1":"0";
 $("autoSel").addEventListener("change",()=>LS("auto2",$("autoSel").value));
-$("aivoiceSel").value=LS("aivoice")==="1"?"1":"0";
-$("aivoiceSel").addEventListener("change",()=>{LS("aivoice",$("aivoiceSel").value);gInfo()});
-$("gKey").value=jget("keys").gemini||"";
-$("gKey").addEventListener("input",()=>{const k=jget("keys");const v=$("gKey").value.trim();if(v)k.gemini=v;else delete k.gemini;LS("keys",JSON.stringify(k));gInfo()});
-$("gKey").addEventListener("change",()=>{const k=jget("keys");const v=$("gKey").value.trim();if(v)k.gemini=v;else delete k.gemini;LS("keys",JSON.stringify(k));gInfo()});
-function gInfo(){const k=jget("keys").gemini,on=LS("aivoice")==="1";$("gMsg").textContent=!on?"Voz online desligada.":!k?"Ligada, mas falta a chave. Por enquanto usa a Faber.":"Pronta. Com internet usa a voz online; sem internet, a Faber.";}
-gInfo();
+try{localStorage.removeItem("keys");localStorage.setItem("aivoice","0")}catch(e){}
 $("bargeSel").value=LS("bargeV2")||"0";try{A.setBarge(bargeOn())}catch(e){}$("bargeSel").addEventListener("change",()=>{LS("bargeV2",$("bargeSel").value);try{A.setBarge(bargeOn())}catch(e){}});
 $("uiColor").value=LS("uicolor")||"#9fd8e8";$("uiColor").addEventListener("input",()=>{LS("uicolor",$("uiColor").value);if(window.__uiColor)window.__uiColor()});
-VOICES.forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;$("gvoiceSel").appendChild(o)});
-$("gvoiceSel").value=LS("gvoice2")||"Aoede";
-$("gvoiceSel").addEventListener("change",()=>{LS("gvoice2",$("gvoiceSel").value);speakNow("Sistemas online. Esta é a minha voz. Vamos estudar?",++seq)});
+
+
+
 
 /* ---------- abertura ---------- */
 (async function splash(){
@@ -1083,7 +1069,7 @@ function loadNeural(){
   const sel=$("nvoiceSel");sel.innerHTML="";
   list.forEach(v=>{const o=document.createElement("option");o.value=v.id;o.textContent=v.label;sel.appendChild(o)});
   const o=document.createElement("option");o.value="sys";o.textContent="Voz do aparelho (robótica)";sel.appendChild(o);
-  const cur=list.find(v=>v.selected);sel.value=neuralOn()?(cur?cur.id:"faber"):"sys";
+  const cur=list.find(v=>v.selected);sel.value=neuralOn()?(cur?cur.id:"dora"):"sys";
   $("sysVoiceBox").classList.toggle("hide",neuralOn());
 }
 $("nvoiceSel").addEventListener("change",()=>{

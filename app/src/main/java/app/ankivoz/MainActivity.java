@@ -146,14 +146,14 @@ public class MainActivity extends Activity {
     private static boolean isBt(int t) { return t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == 26 /* BLE_HEADSET */ || t == 27 /* BLE_SPEAKER */; }
 
 
-    /* ---------- voz neural embutida (sherpa-onnx + Piper) ---------- */
+    /* ---------- voz neural embutida (sherpa-onnx + Kokoro) ---------- */
     private static final String[][] NV = {
-        {"faber", "Faber · Brasil · masculina"}};
+        {"dora", "Dora · Brasil · feminina"}, {"alex", "Alex · Brasil · masculina"}, {"santa", "Santa · Brasil · masculina"}};
 
     private String curN() {
-        String c = prefs.getString("nvoice", "faber");
+        String c = prefs.getString("nvoice", "dora");
         for (String[] v : NV) if (v[0].equals(c)) return c;
-        return "faber";
+        return "dora";
     }
     private com.k2fsa.sherpa.onnx.OfflineTts ntts;
     private String nttsId = "";
@@ -162,22 +162,22 @@ public class MainActivity extends Activity {
     private volatile android.media.AudioTrack nTrack;
 
     private synchronized com.k2fsa.sherpa.onnx.OfflineTts loadN(String voice) throws Exception {
-        String id = "faber";
+        String id = "kokoro";
         if (ntts != null && id.equals(nttsId)) return ntts;
         if (ntts != null) { try { ntts.free(); } catch (Throwable e) { } ntts = null; }
-        String dirName = "espeak-ng-data";
+        String dirName = "espeak-k";
         File dd = new File(getFilesDir(), dirName);
         File ok = new File(dd, ".ok");
         if (!ok.exists()) { copyAssets(dirName, dd); new FileOutputStream(ok).close(); }
         com.k2fsa.sherpa.onnx.OfflineTtsConfig c = new com.k2fsa.sherpa.onnx.OfflineTtsConfig();
         {
-            com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig v = c.getModel().getVits();
-            v.setModel("voz/faber/model.onnx");
-            v.setTokens("voz/faber/tokens.txt");
-            v.setDataDir(dd.getAbsolutePath());
-            v.setLengthScale(1.18f);
-            v.setNoiseScale(0.5f);
-            v.setNoiseScaleW(0.6f);
+            com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig k = c.getModel().getKokoro();
+            k.setModel("voz/kokoro/model.onnx");
+            k.setVoices("voz/kokoro/voices.bin");
+            k.setTokens("voz/kokoro/tokens.txt");
+            k.setDataDir(dd.getAbsolutePath());
+            k.setLexicon("");
+            k.setLang("pt-br");
         }
         c.getModel().setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
         ntts = new com.k2fsa.sherpa.onnx.OfflineTts(getAssets(), c);
@@ -258,8 +258,8 @@ public class MainActivity extends Activity {
                 });
                 cons.start();
                 final String vc = curN();
-                final int sid = 0;
-                for (String sent : splitN(text, 110)) {
+                final int sid = vc.equals("alex") ? 43 : vc.equals("santa") ? 44 : 42;
+                for (String sent : splitN(text, 120)) {
                     if (my != nGen) break;
                     if (sent.replaceAll("[^\\p{L}\\p{N}]", "").isEmpty()) continue;
                     com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, sid, prefs.getFloat("speed", 1.0f) * tempo / pitch);
@@ -1291,7 +1291,7 @@ public class MainActivity extends Activity {
                 if (gen != playGen) return;
                 if (r == null) {
                     activeAiId = -1;
-                    js("window.__vsrc&&__vsrc(" + JSONObject.quote("Voz offline (Faber): " + aiWhy) + ")");
+                    js("window.__vsrc&&__vsrc(" + JSONObject.quote("Voz offline: " + aiWhy) + ")");
                     speakNeural(text, id);
                     return;
                 }
