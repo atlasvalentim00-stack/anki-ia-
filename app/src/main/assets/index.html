@@ -433,6 +433,8 @@ function spellAcr(text){
   });
 }
 function neuralOn(){return LS("neural")!=="0"}
+/* palavras que a voz lê errado: reescrita fonética (acrescente aqui) */
+const PRON=[[/\bocorre\b/gi,"ocorri"],[/\bOcorre\b/g,"Ocorri"]];
 function prepSpeech(x){
   x=String(x);
   const yr=y=>y.length===4?y:((+y<=29?"20":"19")+y);
@@ -445,6 +447,7 @@ function prepSpeech(x){
    .replace(/(\d)\.(?=\d{3}(?!\d))/g,"$1").replace(/(\d)\/(?=\d)/g,"$1 barra ")
    .replace(/\s*[–—]\s*/g,", ").replace(/\s*\(([^()]{1,120})\)/g,", $1,").replace(/,\s*,/g,",").replace(/,\s*([.!?])/g,"$1")
    .replace(/\s*;\s*/g,"; ").replace(/:\s+/g,": ");
+  for(const [re,to] of PRON)x=x.replace(re,to);
   return x;
 }
 function speakNow(text,id){
@@ -820,15 +823,9 @@ async function session(auto){
   A.stopSpeaking();cancelListen();
   const feitos=S.done,warn=S.warn,sm=S.sum;S=null;try{A.micOff();A.session(false)}catch(e){}
   showView("vHome");
-  let resumo="";
-  if(sm&&sm.n>0){const pl=(n,a,b)=>n+" "+(n===1?a:b);const p=[pl(sm.n,"card respondido","cards respondidos")];
-    if(sm.j)p.push(sm.ok+" de "+sm.j+" acertos no certo ou errado");
-    const g=[];if(sm.errei)g.push(sm.errei+" errei");if(sm.dificil)g.push(sm.dificil+" difícil");if(sm.medio)g.push(sm.medio+" médio");if(sm.facil)g.push(sm.facil+" fácil");
-    if(g.length)p.push(g.join(", "));
-    const mm=Math.round(sm.ms/sm.n/1000);p.push("tempo médio "+mm+" segundos por card");resumo=p.join(". ")+".";}
-  $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(resumo?"\nResumo: "+resumo:"")+(warn?"\n"+warn:"");
+  $("hMsg").textContent=(reason||"Sessão concluída.")+` Cards respondidos: ${feitos}.`+(warn?"\n"+warn:"");
   loadDecks(true);
-  if(!reason)say("Sessão concluída. "+(resumo?"Resumo. "+resumo+" ":"")+"Bom trabalho.");
+  if(!reason)say("Sessão concluída. Bom trabalho.");
 }
 
 /* ---------- botões ---------- */
@@ -1077,7 +1074,7 @@ $("nvoiceSel").addEventListener("change",()=>{
   const v=$("nvoiceSel").value;
   if(v==="sys"){LS("neural","0");$("sysVoiceBox").classList.remove("hide");A.stopSpeaking();A.speak("Esta é a voz do aparelho.",++seq);return}
   LS("neural","1");$("sysVoiceBox").classList.add("hide");A.setNeural(v);
-  speakNow("Olá! Eu sou a voz "+$("nvoiceSel").selectedOptions[0].textContent.split(" · ")[0]+". Vamos estudar?",++seq);
+  speakNow("Olá! Essa é a minha voz.",++seq);
 });
 try{const sp=+A.getSpeed()||1;$("spd").value=sp;$("spdLbl").textContent=sp.toFixed(1).replace(".",",")+"x"}catch(e){}
 $("spd").addEventListener("input",()=>{const v=+$("spd").value;$("spdLbl").textContent=v.toFixed(1).replace(".",",")+"x"});
