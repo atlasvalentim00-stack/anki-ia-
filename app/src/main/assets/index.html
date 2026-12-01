@@ -461,7 +461,7 @@ function chunks(text){
 }
 function prefetchOne(c){try{const v=voiceCfg();A.prefetchAI(String(c).slice(0,1500),jget("keys").gemini,v.model,v.voice)}catch(e){}}
 function prefetchVoice(text){try{if(aiVoiceOK()&&A.online())(Array.isArray(text)?text:[text]).forEach(sg=>chunks(sg).forEach(prefetchOne))}catch(e){}}
-const FIXED=["Sistemas online. Vamos estudar.","Como foi?","Anotado: errei.","Anotado: difícil.","Anotado: médio.","Anotado: fácil.","Acertou! É certo.","Acertou! É errado.","Não foi dessa vez. O gabarito é certo.","Não foi dessa vez. O gabarito é errado.","Pausado. Diga continuar quando quiser.","Continuando.","Sessão concluída. Bom trabalho.","Quando quiser, diga pode, e eu leio a resposta."];
+const FIXED=["Até a morte, toda derrota é psicológica! Vamos estudar!","Como foi?","Anotado: errei.","Anotado: difícil.","Anotado: médio.","Anotado: fácil.","Acertou! É certo.","Acertou! É errado.","Não foi dessa vez. O gabarito é certo.","Não foi dessa vez. O gabarito é errado.","Pausado. Diga continuar quando quiser.","Continuando.","Sessão concluída. Bom trabalho.","Quando quiser, diga pode, e eu leio a resposta."];
 function cleanCard(c){c.front=clean(c.front);c.key=clean(c.key);c.back=clean(c.back).split(/\n\s*Exemplo/i)[0].trim();c.schema=c.schema||"";return c}
 function qOf(c){return c.key?`Julgue: ${c.front.replace(/[.!?\s]+$/,"")}. Certo ou errado?`:c.front}
 function ansOf(c){return spoken(c.back)||"Este card não tem resposta."}
@@ -804,7 +804,7 @@ async function session(auto){
   warmFixed();
   showView("vStudy");
   let reason="";
-  if(auto){setOrb("speak");await say("Sistemas online. Vamos estudar.")}
+  if(auto){setOrb("speak");await say("Até a morte, toda derrota é psicológica! Vamos estudar!")}
   while(!S.stop&&S.done<S.max){
     const raw=A.next(deckId,[...S.skip].join(","));
     if(raw.startsWith("ERR")){reason="Erro: "+raw;break}
