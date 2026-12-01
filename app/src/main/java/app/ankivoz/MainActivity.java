@@ -146,14 +146,15 @@ public class MainActivity extends Activity {
     private static boolean isBt(int t) { return t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == 26 /* BLE_HEADSET */ || t == 27 /* BLE_SPEAKER */; }
 
 
-    /* ---------- voz neural embutida (sherpa-onnx + Kokoro) ---------- */
+    /* ---------- voz neural embutida (sherpa-onnx + Supertonic) ---------- */
     private static final String[][] NV = {
-        {"dora", "Dora · Brasil · feminina"}, {"alex", "Alex · Brasil · masculina"}, {"santa", "Santa · Brasil · masculina"}};
+        {"st0", "Voz 1 · Brasil"}, {"st1", "Voz 2 · Brasil"}, {"st2", "Voz 3 · Brasil"},
+        {"st5", "Voz 4 · Brasil"}, {"st6", "Voz 5 · Brasil"}, {"st7", "Voz 6 · Brasil"}};
 
     private String curN() {
-        String c = prefs.getString("nvoice", "dora");
+        String c = prefs.getString("nvoice", "st0");
         for (String[] v : NV) if (v[0].equals(c)) return c;
-        return "dora";
+        return "st0";
     }
     private com.k2fsa.sherpa.onnx.OfflineTts ntts;
     private String nttsId = "";
@@ -162,25 +163,26 @@ public class MainActivity extends Activity {
     private volatile android.media.AudioTrack nTrack;
 
     private synchronized com.k2fsa.sherpa.onnx.OfflineTts loadN(String voice) throws Exception {
-        String id = "kokoro";
+        String id = "supertonic";
         if (ntts != null && id.equals(nttsId)) return ntts;
         if (ntts != null) { try { ntts.free(); } catch (Throwable e) { } ntts = null; }
-        String dirName = "espeak-k";
-        File dd = new File(getFilesDir(), dirName);
+        File dd = new File(getFilesDir(), "st-voz");
         File ok = new File(dd, ".ok");
-        if (!ok.exists()) { copyAssets(dirName, dd); new FileOutputStream(ok).close(); }
+        if (!ok.exists()) { copyAssets("voz/st", dd); new FileOutputStream(ok).close(); }
+        String d = dd.getAbsolutePath() + "/";
         com.k2fsa.sherpa.onnx.OfflineTtsConfig c = new com.k2fsa.sherpa.onnx.OfflineTtsConfig();
         {
-            com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig k = c.getModel().getKokoro();
-            k.setModel("voz/kokoro/model.onnx");
-            k.setVoices("voz/kokoro/voices.bin");
-            k.setTokens("voz/kokoro/tokens.txt");
-            k.setDataDir(dd.getAbsolutePath());
-            k.setLexicon("");
-            k.setLang("pt-br");
+            com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig k = c.getModel().getSupertonic();
+            k.setDurationPredictor(d + "duration_predictor.int8.onnx");
+            k.setTextEncoder(d + "text_encoder.int8.onnx");
+            k.setVectorEstimator(d + "vector_estimator.int8.onnx");
+            k.setVocoder(d + "vocoder.int8.onnx");
+            k.setTtsJson(d + "tts.json");
+            k.setUnicodeIndexer(d + "unicode_indexer.bin");
+            k.setVoiceStyle(d + "voice.bin");
         }
         c.getModel().setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
-        ntts = new com.k2fsa.sherpa.onnx.OfflineTts(getAssets(), c);
+        ntts = new com.k2fsa.sherpa.onnx.OfflineTts(null, c);
         nttsId = id;
         return ntts;
     }
@@ -258,11 +260,17 @@ public class MainActivity extends Activity {
                 });
                 cons.start();
                 final String vc = curN();
-                final int sid = vc.equals("alex") ? 43 : vc.equals("santa") ? 44 : 42;
-                for (String sent : splitN(text, 120)) {
+                final int sid = Integer.parseInt(vc.substring(2));
+                for (String sent : splitN(text, 170)) {
                     if (my != nGen) break;
                     if (sent.replaceAll("[^\\p{L}\\p{N}]", "").isEmpty()) continue;
-                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generate(sent, sid, prefs.getFloat("speed", 1.0f) * tempo / pitch);
+                    com.k2fsa.sherpa.onnx.GenerationConfig gc = new com.k2fsa.sherpa.onnx.GenerationConfig();
+                    gc.setSid(sid);
+                    gc.setSpeed(1.15f * prefs.getFloat("speed", 1.0f) * tempo / pitch);
+                    java.util.HashMap<String, String> ex = new java.util.HashMap<>();
+                    ex.put("lang", "pt");
+                    gc.setExtra(ex);
+                    com.k2fsa.sherpa.onnx.GeneratedAudio a = tt.generateWithConfig(sent, gc);
                     float[] f = a.getSamples();
                     int gap = (int) (tt.sampleRate() * (sent.matches("(?s).*[.!?…]\\s*$") ? 0.30 : 0.16));
                     short[] pcm = new short[f.length + gap];

@@ -1069,7 +1069,7 @@ function loadNeural(){
   const sel=$("nvoiceSel");sel.innerHTML="";
   list.forEach(v=>{const o=document.createElement("option");o.value=v.id;o.textContent=v.label;sel.appendChild(o)});
   const o=document.createElement("option");o.value="sys";o.textContent="Voz do aparelho (robótica)";sel.appendChild(o);
-  const cur=list.find(v=>v.selected);sel.value=neuralOn()?(cur?cur.id:"dora"):"sys";
+  const cur=list.find(v=>v.selected);sel.value=neuralOn()?(cur?cur.id:"st0"):"sys";
   $("sysVoiceBox").classList.toggle("hide",neuralOn());
 }
 $("nvoiceSel").addEventListener("change",()=>{

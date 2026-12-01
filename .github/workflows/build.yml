@@ -24,19 +24,15 @@ jobs:
           mkdir -p app/src/main/assets
           mv vosk-model-small-pt-0.3 app/src/main/assets/model-pt
           du -sh app/src/main/assets/model-pt
-      - name: Baixar biblioteca e vozes neurais (sherpa-onnx e Kokoro com Dora, Alex e Santa)
+      - name: Baixar biblioteca e vozes neurais (sherpa-onnx e Supertonic)
         run: |
           set -e
-          mkdir -p app/libs app/src/main/assets/voz
+          mkdir -p app/libs app/src/main/assets/voz/st
           curl -fL --retry 5 --retry-delay 5 -o app/libs/sherpa-onnx.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-1.12.40.aar
-          curl -fL --retry 5 --retry-delay 5 -o k.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2
-          tar xjf k.tar.bz2
-          k=kokoro-multi-lang-v1_0
-          mkdir -p app/src/main/assets/voz/kokoro
-          cp $k/model.onnx app/src/main/assets/voz/kokoro/model.onnx
-          cp $k/voices.bin $k/tokens.txt app/src/main/assets/voz/kokoro/
-          cp -r $k/espeak-ng-data app/src/main/assets/espeak-k
-          rm -rf $k k.tar.bz2
+          curl -fL --retry 5 --retry-delay 5 -o s.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-tts-int8-2026-03-06.tar.bz2
+          tar xjf s.tar.bz2
+          cp sherpa-onnx-supertonic-tts-int8-2026-03-06/*.onnx sherpa-onnx-supertonic-tts-int8-2026-03-06/tts.json sherpa-onnx-supertonic-tts-int8-2026-03-06/unicode_indexer.bin sherpa-onnx-supertonic-tts-int8-2026-03-06/voice.bin app/src/main/assets/voz/st/
+          rm -rf sherpa-onnx-supertonic-tts-int8-2026-03-06 s.tar.bz2
           du -sh app/src/main/assets
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
