@@ -434,7 +434,7 @@ function spellAcr(text){
 }
 function neuralOn(){return LS("neural")!=="0"}
 /* palavras que a voz lê errado: reescrita fonética (acrescente aqui) */
-const PRON=[[/\bocorre\b/gi,"ocorri"],[/\bOcorre\b/g,"Ocorri"]];
+const PRON=[[/\bLCs\b/g,"Leis Complementares"],[/\bLC\b/g,"Lei Complementar"],[/\bocorre\b/gi,"ocorri"],[/\bOcorre\b/g,"Ocorri"]];
 function prepSpeech(x){
   x=String(x);
   const yr=y=>y.length===4?y:((+y<=29?"20":"19")+y);
