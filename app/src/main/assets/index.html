@@ -484,6 +484,7 @@ async function say(text){
   if(S&&my===sayTok)setOrb("idle");
 }
 let srRes=null,listening=false;
+try{setTimeout(()=>{try{const c=A.getCrash();if(c){window.__diag(c);$("hMsg").textContent=c}}catch(e){}},2500)}catch(e){}
 window.__diag=m=>{window.__dg=m;const d=$("diagBox");if(d){d.textContent="⚠ "+m;d.classList.remove("hide")}if(S)setStatus("⚠ "+m,false)};
 window.__micInfo=m=>{window.__micI=m;if(S)setStatus(m,false)};
 window.__micState=k=>{window.__micK=k;if(S)setStatus(k==='ready'?'Microfone offline pronto':'Microfone offline indisponível, usando o do Android',false)};

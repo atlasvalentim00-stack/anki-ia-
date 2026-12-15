@@ -478,6 +478,21 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("ankivoz", Context.MODE_PRIVATE);
+        try {
+            final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
+                try {
+                    java.io.StringWriter sw = new java.io.StringWriter();
+                    ex.printStackTrace(new java.io.PrintWriter(sw));
+                    String st = sw.toString();
+                    String[] ln = st.split("\n");
+                    StringBuilder b = new StringBuilder("Erro Java em " + th.getName() + ": ");
+                    for (int i = 0; i < Math.min(7, ln.length); i++) b.append(ln[i].trim()).append(" | ");
+                    prefs.edit().putString("crash", b.toString()).commit();
+                } catch (Throwable t2) { }
+                if (prev != null) prev.uncaughtException(th, ex);
+            });
+        } catch (Throwable e) { }
 
         web = new WebView(this) {
             @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(android.view.View.VISIBLE); }
@@ -1156,6 +1171,30 @@ public class MainActivity extends Activity {
                 speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater();
                 js("__tts(" + id + ")");
             }).start();
+        }
+
+        @JavascriptInterface
+        public String getCrash() {
+            String r = prefs.getString("crash", "");
+            prefs.edit().remove("crash").apply();
+            if (!r.isEmpty()) return r;
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                    java.util.List<android.app.ApplicationExitInfo> l = am.getHistoricalProcessExitReasons(getPackageName(), 0, 1);
+                    if (l != null && !l.isEmpty()) {
+                        android.app.ApplicationExitInfo e = l.get(0);
+                        long id = e.getTimestamp();
+                        if (prefs.getLong("exitSeen", 0) == id) return "";
+                        prefs.edit().putLong("exitSeen", id).apply();
+                        int rs = e.getReason();
+                        if (rs == 1 || rs == 10 || rs == 11 || rs == 13) return "";
+                        String[] nm = {"?", "saiu", "morto por sinal", "memoria insuficiente do sistema", "erro Java", "erro nativo (voz ou microfone)", "travou (ANR)", "falha ao iniciar", "permissao", "uso excessivo de recursos", "pedido", "parado", "dependencia", "outro"};
+                        return "O app fechou na ultima vez: " + (rs < nm.length ? nm[rs] : "motivo " + rs) + (e.getDescription() == null ? "" : " (" + e.getDescription() + ")");
+                    }
+                }
+            } catch (Throwable t) { }
+            return "";
         }
 
         @JavascriptInterface
