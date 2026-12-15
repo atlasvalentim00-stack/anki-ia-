@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
     private static final String[] GR_OPEN = {"pode","pode ler","pode falar","resposta","gabarito","hum","aham","ahn","vai","fala","manda","pronto","bora","vamos","não sei","esqueci","já sei"};
     private static final String[] GR_NOTA = {"errei","difícil","dificil","fácil","facil","médio","medio","mais ou menos","certo","errado"};
     private volatile String pendGram = null;
+    private final java.util.HashMap<String, org.vosk.Recognizer> vrecs = new java.util.HashMap<>();
     private String gramJson(String mode) {
         java.util.ArrayList<String> w = new java.util.ArrayList<>();
         String[] base = mode.equals("verdict") ? GR_VERD : mode.equals("open") ? GR_OPEN : mode.equals("grade") ? GR_NOTA : GRAM;
@@ -146,11 +147,12 @@ public class MainActivity extends Activity {
         for (String x : new java.util.LinkedHashSet<>(w)) g.put(x);
         return g.toString();
     }
-    private void applyGram(org.vosk.Recognizer r) {
+    private void applyGram() {
         String g = pendGram;
         if (g == null) return;
         pendGram = null;
-        try { r.getClass().getMethod("setGrammar", String.class).invoke(r, g); needReset = true; } catch (Throwable e) { }
+        org.vosk.Recognizer n = vrecs.get(g);
+        if (n != null && n != vrec) { try { n.reset(); } catch (Throwable e) { } vrec = n; }
     }
 
     private void initVosk() {
@@ -169,6 +171,14 @@ public class MainActivity extends Activity {
                 for (String w : GRAM) g.put(w);
                 org.vosk.Recognizer r = new org.vosk.Recognizer(m, 16000f, g.toString());
                 r.setWords(true);
+                vrecs.put("all", r);
+                for (String md : new String[]{"verdict", "open", "grade"}) {
+                    try {
+                        org.vosk.Recognizer x = new org.vosk.Recognizer(m, 16000f, gramJson(md));
+                        x.setWords(true);
+                        vrecs.put(md, x);
+                    } catch (Throwable e) { }
+                }
                 vrec = r;
                 voskReady = true;
                 startRec();
@@ -428,9 +438,9 @@ public class MainActivity extends Activity {
                         if (bl > 0 && best / r0 > 0.3) pitch = 16000 / bl;
                     }
                     js("window.__mic&&__mic(" + String.format(Locale.US, "%.3f", Math.min(1.0, rms / 12000.0)) + "," + pitch + ")");
+                    applyGram();
                     org.vosk.Recognizer r = vrec;
                     if (r == null) continue;
-                    applyGram(r);
                     if (needReset) { needReset = false; try { r.reset(); } catch (Exception e) { } }
                     if (r.acceptWaveForm(buf, n)) feed(r.getResult(), true);
                     else feed(r.getPartialResult(), false);
@@ -1198,7 +1208,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void gram(String mode) { pendGram = gramJson(mode == null ? "all" : mode); }
+        public void gram(String mode) { pendGram = (mode == null || mode.isEmpty()) ? "all" : mode; }
 
         @JavascriptInterface
         public void setMood(String m) { mood = m == null ? "" : m; }
@@ -1260,7 +1270,7 @@ public class MainActivity extends Activity {
                     try { startForegroundService(si); } catch (Exception e) { }
                     if (!prefs.getBoolean("treino", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    pendGram = gramJson("all");
+                    pendGram = "all";
                     routeBt();
                 } else {
                     try { stopService(si); } catch (Exception e) { }
