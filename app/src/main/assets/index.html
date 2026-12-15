@@ -280,7 +280,7 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
     <label>Interromper enquanto ele fala</label>
     <select id="bargeSel"><option value="1">Sim (use fone de ouvido)</option><option value="0">Não, esperar ele terminar</option></select>
     <label>Microfone</label>
-    <select id="micSel"><option value="auto">Automático (fone Bluetooth se estiver conectado)</option><option value="bt">Fone Bluetooth (microfone do fone, voz com qualidade de chamada)</option><option value="bthd">Fone Bluetooth, voz HD (liga o microfone do fone só ao ouvir)</option><option value="phone">Celular</option></select>
+    <select id="micSel"><option value="auto">Automático (microfone do celular; som no fone ou carro Bluetooth)</option><option value="bt">Fone Bluetooth (microfone do fone, voz com qualidade de chamada)</option><option value="bthd">Fone Bluetooth, voz HD (liga o microfone do fone só ao ouvir)</option><option value="phone">Celular</option></select>
     <label>Cor da interface</label>
     <input id="uiColor" type="color" value="#9fd8e8" style="height:46px;padding:4px">
     <label>Modo treino (corrida, bicicleta, academia)</label>
@@ -727,15 +727,25 @@ async function runCard(c){
   setMode(!aiAvailable());
   const hist=[];let revealed=false,empties=0;S.rev=false;
   function showAns(){
-    revealed=true;S.rev=true;
+    revealed=true;S.rev=true;try{A.gram("grade")}catch(e){}
     if(c.key){const v=kv||(norm(c.key).includes("err")?"errado":"certo");$("sVerdict").innerHTML=`<span class="vd ${v==="certo"?"c":"e"}">${v==="certo"?"Certo":"Errado"}</span>`+(S.got?`<span class="vres">${S.got}</span>`:"")}
     $("sAns").className="said";$("sAns").textContent=ansText;showInts(c);
     showSchema(c.schema);
+  }
+  async function gradeIt(g){
+    if(kv&&c._hit!==undefined){S.sum.j++;if(c._hit)S.sum.ok++}
+    const ok=A.answer(c.noteId,c.ord,easeOf(g,c.buttons),Date.now()-t0);
+    if(!ok){setStatus("Não consegui gravar no AnkiDroid. Verifique se a API está ativada.");await say("Não consegui gravar no Anki.");S.stop=true;return "stop"}
+    try{bumpDay()}catch(e){}
+    S.sum.n++;S.sum.ms+=Date.now()-t0;S.sum[g]=(S.sum[g]||0)+1;
+    await say(T?({errei:"Errei.",dificil:"Difícil.",medio:"Médio.",facil:"Fácil."}[g]):"Anotado: "+({errei:"errei",dificil:"difícil",medio:"médio",facil:"fácil"}[g])+".");
+    return "ok";
   }
   setStatus("Lendo o card…",true);
   prefetchVoice([ansText]);
   setTimeout(()=>{try{if(!S)return;const raw=A.next(S.deck,[...S.skip,c.noteId+":"+c.ord].join(","));if(!raw||raw.startsWith("ERR"))return;const n=JSON.parse(raw);prefetchVoice(qOf(cleanCard(n)))}catch(e){}},3000);
   await sayB(q);
+  try{A.gram(c.key?"verdict":"open")}catch(e){}
   if(S&&!S.stop)await chime();
   while(!S.stop){
     const t=await nextInput();
@@ -746,15 +756,7 @@ async function runCard(c){
     empties=0;logMsg("Você",t);
     const g=parseGrade(t);
     if(g&&!revealed){setStatus("Nota ignorada: ainda não li a resposta.");continue}
-    if(g){
-      if(kv&&c._hit!==undefined){S.sum.j++;if(c._hit)S.sum.ok++}
-      const ok=A.answer(c.noteId,c.ord,easeOf(g,c.buttons),Date.now()-t0);
-      if(!ok){setStatus("Não consegui gravar no AnkiDroid. Verifique se a API está ativada.");await say("Não consegui gravar no Anki.");S.stop=true;return "stop"}
-      try{bumpDay()}catch(e){}
-      S.sum.n++;S.sum.ms+=Date.now()-t0;S.sum[g]=(S.sum[g]||0)+1;
-      await say(T?({errei:"Errei.",dificil:"Difícil.",medio:"Médio.",facil:"Fácil."}[g]):"Anotado: "+({errei:"errei",dificil:"difícil",medio:"médio",facil:"fácil"}[g])+".");
-      return "ok";
-    }
+    if(g){const r=await gradeIt(g);if(r)return r;continue}
     const cmd=parseCmd(t);
     if(cmd==="stop"){S.stop=true;return "stop"}
     if(cmd==="skip")return "skip";
@@ -773,8 +775,10 @@ async function runCard(c){
       const lead=kv?(vd===kv?(T?"Certo.":pickMsg(HIT)+" É "+kv+"."):(T?"Errou. É "+kv+".":pickMsg(MISS)+" O gabarito é "+kv+".")):"";
       if(lead&&!T){await sayMood(lead,vd===kv?"happy":"calm");if(S&&!S.stop)await sayB([ansSay])}
       else await sayB([lead,ansSay].filter(Boolean));
+      S.got="";
+      if(kv&&vd!==kv&&S&&!S.stop){const r=await gradeIt("errei");if(r)return r}
       if(S&&!S.stop)await chime();
-      S.got="";continue;
+      continue;
     }
     if(S.off||!aiAvailable()){
       if(!S.off)setMode(true);

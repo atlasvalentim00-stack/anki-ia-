@@ -62,6 +62,26 @@ public class MainActivity extends Activity {
     private volatile long speechEnd = 0;
     private final android.os.Handler mh = new android.os.Handler(android.os.Looper.getMainLooper());
     private volatile boolean hdOn = false, hdBusy = false;
+    private volatile long lastOut = 0;
+    private android.media.AudioFocusRequest focusReq;
+    private void focus() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 26 || focusReq != null) return;
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            focusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setOnAudioFocusChangeListener(c -> { }).build();
+            am.requestAudioFocus(focusReq);
+        } catch (Exception e) { }
+    }
+    private void unfocus() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26 && focusReq != null) ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).abandonAudioFocusRequest(focusReq);
+        } catch (Exception e) { }
+        focusReq = null;
+    }
+    /* fones e carros Bluetooth demoram a acordar: apos silencio longo, toca mais silencio antes da fala */
+    private double leadSec() { return System.currentTimeMillis() - lastOut > 12000 ? 1.3 : 0.4; }
     private void scoOff() {
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -109,6 +129,29 @@ public class MainActivity extends Activity {
         "errei","difícil","dificil","fácil","facil","médio","medio","mais ou menos","pode","pode ler","pode falar","resposta","gabarito",
         "hum","aham","ahn","vai","fala","manda","pronto","bora","vamos","não sei","esqueci","já sei","repete","repetir","repita","de novo","outra vez",
         "pular","próxima","passar","pare","parar","pausa","pausar","continuar","espera","aguarda","encerrar","sair","terminar","fim","[unk]"};
+
+    private static final String[] CMD = {"repete","repetir","repita","de novo","outra vez","pular","próxima","passar","pare","parar","pausa","pausar",
+        "continuar","espera","aguarda","encerrar","sair","terminar","fim","marcar","marca","suspender","suspende","última frase","última","frase","sim","não","[unk]"};
+    private static final String[] GR_VERD = {"certo","correto","verdadeiro","verdade","certa","correta","errado","incorreto","falso","errada","incorreta","mentira",
+        "pode","pode ler","pode falar","resposta","gabarito","hum","aham","ahn","vai","fala","manda","pronto","bora","vamos","não sei","esqueci","já sei"};
+    private static final String[] GR_OPEN = {"pode","pode ler","pode falar","resposta","gabarito","hum","aham","ahn","vai","fala","manda","pronto","bora","vamos","não sei","esqueci","já sei"};
+    private static final String[] GR_NOTA = {"errei","difícil","dificil","fácil","facil","médio","medio","mais ou menos","certo","errado"};
+    private volatile String pendGram = null;
+    private String gramJson(String mode) {
+        java.util.ArrayList<String> w = new java.util.ArrayList<>();
+        String[] base = mode.equals("verdict") ? GR_VERD : mode.equals("open") ? GR_OPEN : mode.equals("grade") ? GR_NOTA : GRAM;
+        for (String x : base) w.add(x);
+        if (!mode.equals("all")) for (String x : CMD) w.add(x);
+        JSONArray g = new JSONArray();
+        for (String x : new java.util.LinkedHashSet<>(w)) g.put(x);
+        return g.toString();
+    }
+    private void applyGram(org.vosk.Recognizer r) {
+        String g = pendGram;
+        if (g == null) return;
+        pendGram = null;
+        try { r.getClass().getMethod("setGrammar", String.class).invoke(r, g); needReset = true; } catch (Throwable e) { }
+    }
 
     private void initVosk() {
         if (voskReady || voskLoading || voskFailed || !hasMic()) return;
@@ -211,6 +254,7 @@ public class MainActivity extends Activity {
 
     private void speakNeural(final String text, final int id) {
         nStop();
+        focus();
         final int my = nGen;
         speaking = true;
         if (!bargeIn) micPause(true);
@@ -238,7 +282,7 @@ public class MainActivity extends Activity {
                 cons = new Thread(() -> {
                     long written = 0;
                     try {
-                        short[] sil = new short[rate * 40 / 100];
+                        short[] sil = new short[(int) (rate * leadSec())];
                         fat.write(sil, 0, sil.length);
                         written += sil.length;
                         while (my == nGen) {
@@ -286,6 +330,7 @@ public class MainActivity extends Activity {
                 if (at != null) { try { at.stop(); } catch (Exception e) { } try { at.release(); } catch (Exception e) { } }
                 if (nTrack == at) nTrack = null;
                 js("__lvl(0)");
+                lastOut = System.currentTimeMillis();
                 if (my == nGen) { speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater(); }
             }
             if (failed && my == nGen && ttsReady) {
@@ -301,7 +346,7 @@ public class MainActivity extends Activity {
     private void routeBt() {
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            if (micPref().equals("phone") || micPref().equals("bthd")) {
+            if (micPref().equals("phone") || micPref().equals("auto") || micPref().equals("bthd")) {
                 if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
                 else { am.setBluetoothScoOn(false); am.stopBluetoothSco(); }
                 am.setMode(android.media.AudioManager.MODE_NORMAL);
@@ -352,7 +397,7 @@ public class MainActivity extends Activity {
                 android.media.AudioDeviceInfo bt = null;
                 for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS))
                     if (isBt(d.getType())) { bt = d; break; }
-                if (micPref().equals("phone")) bt = null;
+                if (micPref().equals("phone") || micPref().equals("auto")) bt = null;
                 int src = bt != null ? android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION : android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION;
                 int min = android.media.AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 ar = new android.media.AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 16000));
@@ -385,6 +430,7 @@ public class MainActivity extends Activity {
                     js("window.__mic&&__mic(" + String.format(Locale.US, "%.3f", Math.min(1.0, rms / 12000.0)) + "," + pitch + ")");
                     org.vosk.Recognizer r = vrec;
                     if (r == null) continue;
+                    applyGram(r);
                     if (needReset) { needReset = false; try { r.reset(); } catch (Exception e) { } }
                     if (r.acceptWaveForm(buf, n)) feed(r.getResult(), true);
                     else feed(r.getPartialResult(), false);
@@ -402,7 +448,7 @@ public class MainActivity extends Activity {
             JSONArray rs = o.optJSONArray("result");
             String txt0 = o.optString(key, "").trim().toLowerCase();
             boolean gradeWord = txt0.matches("(errei|difícil|dificil|médio|medio|fácil|facil|mais ou menos)");
-            double th = gradeWord ? 0.25 : 0.5;
+            double th = gradeWord ? 0.2 : 0.38;
             if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < th) return "";
             String t = o.optString(key, "").replace("[unk]", " ").trim().replaceAll("\\s+", " ");
             return t;
@@ -701,6 +747,7 @@ public class MainActivity extends Activity {
                 try { tr.stop(); } catch (Exception e) { }
                 try { tr.release(); } catch (Exception e) { }
                 activeAiId = -1;
+                lastOut = System.currentTimeMillis();
                 speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater();
                 js("__tts(" + id + ")");
             }
@@ -920,6 +967,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void stopSpeaking() {
             nStop();
+            focus();
             stopAi();
             runOnUiThread(() -> { if (tts != null) tts.stop(); });
         }
@@ -1085,7 +1133,7 @@ public class MainActivity extends Activity {
                 AudioTrack tr = null;
                 try {
                     final int sr = 24000;
-                    int lead = sr * 15 / 100, n1 = sr * 13 / 100, n2 = sr * 22 / 100;
+                    int lead = (int) (sr * (leadSec() > 1 ? 1.0 : 0.15)), n1 = sr * 13 / 100, n2 = sr * 22 / 100;
                     short[] pcm = new short[lead + n1 + n2 + sr / 20];
                     double[] fr = {784.0, 1046.5};
                     for (int i = 0; i < n1 + n2; i++) {
@@ -1109,6 +1157,9 @@ public class MainActivity extends Activity {
                 js("__tts(" + id + ")");
             }).start();
         }
+
+        @JavascriptInterface
+        public void gram(String mode) { pendGram = gramJson(mode == null ? "all" : mode); }
 
         @JavascriptInterface
         public void setMood(String m) { mood = m == null ? "" : m; }
@@ -1170,9 +1221,11 @@ public class MainActivity extends Activity {
                     try { startForegroundService(si); } catch (Exception e) { }
                     if (!prefs.getBoolean("treino", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    pendGram = gramJson("all");
                     routeBt();
                 } else {
                     try { stopService(si); } catch (Exception e) { }
+                    unfocus();
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     try {
                         if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
