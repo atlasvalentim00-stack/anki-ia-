@@ -587,7 +587,7 @@ function parseCmd(t){
   if(/\b(ultima frase|ultima parte|so a ultima|a ultima)\b/.test(a))return "last";
   if(/\b(suspender|suspende|suspenda)\b/.test(a))return "susp";
   if(/\b(marcar|marca|marque|revisar)\b/.test(a))return "mark";
-  if(/\b(repetir|repete|repita|reler|de novo|outra vez|mais uma vez)\b/.test(a))return "rep";
+  if(/\b(repetir|repete|repita|repetiu|repeti|reler|le de novo|ler de novo|de novo|outra vez|mais uma vez)\b/.test(a))return "rep";
   if(/\b(pular|proxima|proximo|passar)\b/.test(a))return "skip";
   if(isReveal(t))return "ans";
   return null;

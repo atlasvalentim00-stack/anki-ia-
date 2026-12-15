@@ -126,11 +126,11 @@ public class MainActivity extends Activity {
 
     private volatile boolean voskReady = false, voskLoading = false, voskFailed = false, voskWant = false;
     private static final String[] GRAM = {"certo","correto","verdadeiro","verdade","certa","correta","errado","incorreto","falso","errada","incorreta","mentira",
-        "errei","difícil","dificil","fácil","facil","médio","medio","mais ou menos","pode","pode ler","pode falar","resposta","gabarito",
+        "errei","difícil","dificil","fácil","facil","médio","medio","mais ou menos","repete","reler","pode","pode ler","pode falar","resposta","gabarito",
         "hum","aham","ahn","vai","fala","manda","pronto","bora","vamos","não sei","esqueci","já sei","repete","repetir","repita","de novo","outra vez",
         "pular","próxima","passar","pare","parar","pausa","pausar","continuar","espera","aguarda","encerrar","sair","terminar","fim","[unk]"};
 
-    private static final String[] CMD = {"repete","repetir","repita","de novo","outra vez","pular","próxima","passar","pare","parar","pausa","pausar",
+    private static final String[] CMD = {"repete","repete a pergunta","repete a resposta","repetir pergunta","repetir resposta","repete isso","repete por favor","reler","ler de novo","mais uma vez","repetição","repetir","repita","de novo","outra vez","pular","próxima","passar","pare","parar","pausa","pausar",
         "continuar","espera","aguarda","encerrar","sair","terminar","fim","marcar","marca","suspender","suspende","última frase","última","frase","sim","não","[unk]"};
     private static final String[] GR_VERD = {"certo","correto","verdadeiro","verdade","certa","correta","errado","incorreto","falso","errada","incorreta","mentira",
         "pode","pode ler","pode falar","resposta","gabarito","hum","aham","ahn","vai","fala","manda","pronto","bora","vamos","não sei","esqueci","já sei"};
@@ -447,7 +447,7 @@ public class MainActivity extends Activity {
             JSONObject o = new JSONObject(json);
             JSONArray rs = o.optJSONArray("result");
             String txt0 = o.optString(key, "").trim().toLowerCase();
-            boolean gradeWord = txt0.matches("(errei|difícil|dificil|médio|medio|fácil|facil|mais ou menos)");
+            boolean gradeWord = txt0.matches("(errei|difícil|dificil|médio|medio|fácil|facil|mais ou menos|repete|repetir|repita|reler|de novo|outra vez|mais uma vez|repete isso|repete a pergunta|repete a resposta)");
             double th = gradeWord ? 0.2 : 0.38;
             if (rs != null) for (int i = 0; i < rs.length(); i++) if (rs.getJSONObject(i).optDouble("conf", 1.0) < th) return "";
             String t = o.optString(key, "").replace("[unk]", " ").trim().replaceAll("\\s+", " ");
