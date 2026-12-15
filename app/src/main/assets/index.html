@@ -342,6 +342,7 @@ main>section.vin .menuBtn:nth-of-type(1){animation-delay:.05s}main>section.vin .
   <div class="hud" id="sAnsBox"><div class="hl">RESPOSTA</div><div id="sVerdict"></div><div id="sAns" class="wait">Aguardando você responder ou dizer "pode"…</div><div id="sInt" class="ints"></div><div id="sSchemaBox" class="hide"><div class="hl">ESQUEMA</div><iframe id="sSchema" sandbox="allow-same-origin" scrolling="yes"></iframe></div></div>
   <div id="sLog" class="chat"></div>
   <div class="status" id="sStatus"></div><div id="vsTag" class="mut" style="text-align:center;font-size:12px;min-height:16px"></div>
+  <div id="quick" class="grades" style="margin:6px 0"></div>
   <div class="dock">
     <details class="typed"><summary>⌨ Controles manuais</summary>
       <div class="chips" style="margin-top:8px"><button id="bAns" class="chip">Resposta</button><button id="bRep" class="chip">Repetir</button><button id="bSkip" class="chip">Pular</button><button id="bStop" class="chip">Pausar</button></div>
@@ -725,9 +726,9 @@ async function runCard(c){
   $("sVerdict").innerHTML="";$("sInt").innerHTML="";$("sAns").className="wait";$("sAns").textContent='Aguardando você responder ou dizer "pode"…';showSchema("");
   $("sProg").textContent=`Card ${S.done+1}/${S.max}`;setOrb("idle");$("mainLbl").textContent="Toque para falar";$("sBar").style.width=(S.done/S.max*100)+"%";
   setMode(!aiAvailable());
-  const hist=[];let revealed=false,empties=0;S.rev=false;
+  const hist=[];let revealed=false,empties=0;S.rev=false;setQuick(c.key?"ce":"ans");
   function showAns(){
-    revealed=true;S.rev=true;try{A.gram("grade")}catch(e){}
+    revealed=true;S.rev=true;setQuick("grade");try{A.gram("grade")}catch(e){}
     if(c.key){const v=kv||(norm(c.key).includes("err")?"errado":"certo");$("sVerdict").innerHTML=`<span class="vd ${v==="certo"?"c":"e"}">${v==="certo"?"Certo":"Errado"}</span>`+(S.got?`<span class="vres">${S.got}</span>`:"")}
     $("sAns").className="said";$("sAns").textContent=ansText;showInts(c);
     showSchema(c.schema);
@@ -834,6 +835,14 @@ async function session(auto){
 
 /* ---------- botões ---------- */
 $("btnMain").addEventListener("click",()=>{if(!S)return;if(listening)A.stopListening();else tapResolve({cont:true})});
+function setQuick(m){
+  const q=$("quick");if(!q)return;
+  const B={ce:[["certo","Certo","g f"],["errado","Errado","g r"]],ans:[["resposta","Ver resposta","g m"]],
+    grade:[["errei","Errei","g r"],["difícil","Difícil","g d"],["médio","Médio","g m"],["fácil","Fácil","g f"]]}[m]||[];
+  q.style.gridTemplateColumns="repeat("+(B.length||1)+",1fr)";
+  q.innerHTML=B.map(b=>`<button class="${b[2]}" data-w="${b[0]}">${b[1]}</button>`).join("");
+  q.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>send(b.dataset.w)));
+}
 const send=t=>{if(!S)return;cancelListen();A.stopSpeaking();tapResolve({typed:t})};
 document.querySelectorAll("#gradeRow button").forEach(b=>b.addEventListener("click",()=>send({errei:"errei",dificil:"difícil",medio:"médio",facil:"fácil"}[b.dataset.g])));
 $("bAns").addEventListener("click",()=>send("resposta"));
