@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'app.revisaonoite'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.revisaonoite'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        rn {
+            storeFile file('rn.keystore')
+            storePassword 'revisao'
+            keyAlias 'rn'
+            keyPassword 'revisao'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.rn }
+        release { signingConfig signingConfigs.rn; minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
