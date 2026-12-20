@@ -9,8 +9,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 import java.util.TimeZone;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class Lembrete {
     static final String CANAL = "revisao";
@@ -44,7 +49,33 @@ public class Lembrete {
         return o[(int) (((dia - 20804) % 4 + 4) % 4)];
     }
 
+    public static void salvarBizus(Context c, String json) {
+        c.getSharedPreferences("rn", 0).edit().putString("bz", json).apply();
+    }
+
+    static String hojeSP() {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));
+        return f.format(new Date());
+    }
+
     public static void notificar(Context c) {
+        String titulo = "Revisão da Noite";
+        String texto = "Hoje é " + demoDeHoje() + ". Cinco minutos antes de dormir.";
+        String k = null;
+        try {
+            JSONArray a = new JSONArray(c.getSharedPreferences("rn", 0).getString("bz", "[]"));
+            String h = hojeSP();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                if (h.equals(o.getString("d"))) {
+                    titulo = "Bizu do dia · " + o.getString("n");
+                    texto = o.getString("t");
+                    k = o.getString("k");
+                    break;
+                }
+            }
+        } catch (Exception e) { }
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -53,11 +84,13 @@ public class Lembrete {
         } else {
             b = new Notification.Builder(c);
         }
-        PendingIntent pi = PendingIntent.getActivity(c, 2, new Intent(c, MainActivity.class),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent it = new Intent(c, MainActivity.class);
+        if (k != null) it.putExtra("k", k);
+        PendingIntent pi = PendingIntent.getActivity(c, 2, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         b.setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle("Revisão da Noite")
-                .setContentText("Hoje é " + demoDeHoje() + ". Cinco minutos antes de dormir.")
+                .setContentTitle(titulo)
+                .setContentText(texto)
+                .setStyle(new Notification.BigTextStyle().bigText(texto))
                 .setContentIntent(pi)
                 .setAutoCancel(true);
         nm.notify(1, b.build());
