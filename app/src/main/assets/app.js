@@ -40,7 +40,7 @@
     delete S.erros; sv();
   }
 
-  var tela = 'hoje', demo = DODIA, sec = 'esquema', nivel = 2, qz = null, mt = null;
+  var tela = 'inicio', demo = DODIA, sec = 'esquema', nivel = 2, qz = null, mt = null;
   var qbusca = '', bizFiltro = 'demo', destaque = null, msg = '';
 
   function streak() {
@@ -118,6 +118,56 @@
       ord.forEach(function (i) { var k = demo + ':' + i; out.push(bizCard(k, lst[i], '', destaque === k)); });
     }
     return out.length ? out.join('') : '<div class="sub">' + vazio + '</div>';
+  }
+
+
+  // ---------- INÍCIO e ERRADAS DO DIA ----------
+  var ER = null, erNivel = 2, erEstado = '';
+  try { ER = JSON.parse(localStorage.getItem('rn_er') || 'null'); } catch (e) {}
+  var ER_URL = 'https://raw.githubusercontent.com/atlasvalentim00-stack/anki-ia-/dados/erradas.json';
+  function buscarErradas(forcar) {
+    if (erEstado === 'carregando') return;
+    erEstado = 'carregando';
+    var x = new XMLHttpRequest();
+    x.open('GET', ER_URL + '?t=' + Date.now(), true);
+    x.timeout = 12000;
+    x.onload = function () {
+      try {
+        var d = JSON.parse(x.responseText);
+        if (d && d.itens) { ER = d; try { localStorage.setItem('rn_er', JSON.stringify(d)); } catch (e) {} erEstado = 'ok'; }
+        else erEstado = 'erro';
+      } catch (e) { erEstado = 'erro'; }
+      if (tela === 'erradas' || tela === 'inicio') render();
+    };
+    x.onerror = x.ontimeout = function () { erEstado = 'erro'; if (tela === 'erradas') render(); };
+    x.send();
+  }
+  function dataBR(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; }
+  function vInicio() {
+    var ext = '';
+    try { ext = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }); } catch (e) {}
+    ext = ext.charAt(0).toUpperCase() + ext.slice(1);
+    var sub2 = ER ? (ER.dia === HOJE ? '20 pontos de hoje' : 'Última atualização: ' + dataBR(ER.dia)) : 'Os 20 pontos que você mais erra';
+    return '<div class="topo"><div><div class="data">' + esc(ext) + '</div><h1>Revisão da Noite</h1></div></div>' +
+      '<button class="bigbtn" data-a="abrir" data-d="hoje"><span class="bt1">Contabilidade</span><span class="bt2">Bizurário · DRE, DVA, DFC e DMPL · ' + DODIA + ' hoje</span></button>' +
+      '<button class="bigbtn" data-a="abrir" data-d="erradas"><span class="bt1">Erradas diário</span><span class="bt2">' + esc(sub2) + '</span></button>';
+  }
+  function vErradas() {
+    var h = '<div class="topo"><div><div class="data">Anki</div><h1>Erradas diário</h1></div><button class="chip" data-a="abrir" data-d="inicio">‹ Início</button></div>';
+    if (!ER) {
+      return h + '<section><div class="sub">' + (erEstado === 'carregando' ? 'Carregando...' : erEstado === 'erro' ? 'Sem conexão e sem cópia guardada. Conecte à internet e toque em Atualizar.' : 'Carregando...') + '</div>' +
+        '<div class="btns"><button data-a="erupd">Atualizar</button></div></section>';
+    }
+    var info = 'Atualizado em ' + dataBR(ER.dia) + (ER.dia === HOJE ? '' : ' (a de hoje sai às 19h)') +
+      (erEstado === 'carregando' ? ' · atualizando...' : erEstado === 'erro' ? ' · sem conexão, mostrando a última cópia' : '');
+    h += '<div class="sub">' + esc(info) + '</div><div class="niveis">' +
+      [['Ler tudo', 0], ['Tudo oculto', 2]].map(function (o) { return '<button class="pill' + (o[1] === erNivel ? ' on' : '') + '" data-a="ernivel" data-d="' + o[1] + '">' + o[0] + '</button>'; }).join('') +
+      '<button class="pill" data-a="erupd">Atualizar</button></div>';
+    h += '<section class="n' + erNivel + '"><h2>Os 20 pontos que você mais erra</h2>' + ER.itens.map(function (it, i) {
+      return '<div class="bizu" data-a="rev"><div class="ermeta"><b>' + (i + 1) + '</b> ' + esc(it.m) + ' · <em>' + esc(it.t) + '</em> <span class="chip on">' + it.n + '×</span></div><div class="bt">' + esc(it.x) + '</div></div>';
+    }).join('') + '</section>';
+    if (erNivel) h += '<div class="dica">Tente lembrar antes de tocar. Toque num item para revelar.</div>';
+    return h;
   }
 
   // ---------- HOJE ----------
@@ -329,11 +379,12 @@
   }
 
   function render() {
-    var v = tela === 'hoje' ? vHoje() : tela === 'estudar' ? vEstudar() : tela === 'quiz' ? vQuiz() : vProg();
+    var v = tela === 'inicio' ? vInicio() : tela === 'erradas' ? vErradas() : tela === 'hoje' ? vHoje() : tela === 'estudar' ? vEstudar() : tela === 'quiz' ? vQuiz() : vProg();
     $('main').innerHTML = v;
     if (destaque && tela === 'estudar' && sec === 'bizus') {
       var el = $('bz_' + destaque.replace(':', '_')); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
     } else $('main').scrollTop = 0;
+    document.body.className = (tela === 'inicio' || tela === 'erradas') ? 'sem-nav' : '';
     var bs = document.querySelectorAll('nav button');
     for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-t') === tela ? 'on' : '';
   }
@@ -363,7 +414,10 @@
       if (bizFiltro === 'fav' && i >= 0 && !qbusca.trim()) $('bizlist').innerHTML = listaBizus();
       return;
     }
-    if (a === 'estudar') { demo = d; sec = 'esquema'; nivel = 2; tela = 'estudar'; qz = null; destaque = null; render(); }
+    if (a === 'abrir') { tela = d; qz = null; destaque = null; if (d === 'erradas') buscarErradas(); render(); }
+    else if (a === 'erupd') { erEstado = ''; buscarErradas(); render(); }
+    else if (a === 'ernivel') { erNivel = +d; render(); }
+    else if (a === 'estudar') { demo = d; sec = 'esquema'; nivel = 2; tela = 'estudar'; qz = null; destaque = null; render(); }
     else if (a === 'sec') { sec = d; destaque = null; render(); }
     else if (a === 'nivel') { nivel = +d; render(); }
     else if (a === 'bfiltro') { bizFiltro = d; qbusca = ''; destaque = null; render(); }
@@ -426,11 +480,14 @@
   // Botão voltar do Android: devolve true se tratou
   window.__voltar = function () {
     if (tela === 'quiz' && qz) { qz = null; render(); return true; }
-    if (tela !== 'hoje') { ir('hoje'); return true; }
+    if (tela === 'erradas') { tela = 'inicio'; render(); return true; }
+    if (tela === 'hoje') { tela = 'inicio'; render(); return true; }
+    if (tela !== 'inicio') { ir('hoje'); return true; }
     return false;
   };
 
   render();
+  buscarErradas();
   agendar();
   var m = /[#&]k=([A-Z]+:\d+)/.exec(location.hash || '');
   if (m) abrirBizu(m[1]);
