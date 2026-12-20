@@ -24,7 +24,7 @@
   function $(id) { return document.getElementById(id); }
 
   var HOJE = hojeStr(), DODIA = demoDe(HOJE);
-  var tela = 'hoje', demo = DODIA, sec = 'esquema', nivel = 0, qz = null;
+  var tela = 'hoje', demo = DODIA, sec = 'esquema', nivel = 2, qz = null; // abre sempre tudo oculto
 
   function streak() {
     var d = (S.dias[HOJE] && S.dias[HOJE].length) ? HOJE : addD(HOJE, -1), n = 0;
@@ -87,21 +87,22 @@
     h += '<div class="pills sec">' + [['esquema', 'Esquema'], ['formulas', 'Fórmulas'], ['bizus', 'Bizus'], ['lig', 'Ligações']].map(function (s) {
       return '<button class="pill' + (s[0] === sec ? ' on' : '') + '" data-a="sec" data-d="' + s[0] + '">' + s[1] + '</button>';
     }).join('') + '</div>';
+    var opc = sec === 'esquema' ? [['Ler tudo', 0], ['Valores ocultos', 1], ['Tudo oculto', 2]] : [['Ler tudo', 0], ['Tudo oculto', 2]];
+    h += '<div class="niveis">' + opc.map(function (o) {
+      return '<button class="pill' + (o[1] === nivel ? ' on' : '') + '" data-a="nivel" data-d="' + o[1] + '">' + o[0] + '</button>';
+    }).join('') + '</div>';
     if (sec === 'esquema') {
-      h += '<div class="niveis">' + ['Estudar', 'Valores ocultos', 'Tudo oculto'].map(function (t, i) {
-        return '<button class="pill' + (i === nivel ? ' on' : '') + '" data-a="nivel" data-d="' + i + '">' + t + '</button>';
-      }).join('') + '</div>';
       h += '<section class="esq n' + nivel + '"><h2>' + d.nome + '</h2><div class="sub">' + esc(d.sub) + '</div>' +
         '<div class="caso"><b>' + esc(CASO.nome) + '</b> ' + esc(CASO.nota) + '</div>' + (d.tabela ? tabela(d) : linhas(d)) + '</section>';
-      if (nivel) h += '<div class="dica">Toque numa linha para revelar. Tente dizer o item antes.</div>';
     } else if (sec === 'formulas') {
-      h += '<section><h2>Fórmulas · ' + d.nome + '</h2>' + d.formulas.map(function (f) { return '<div class="bizu">' + esc(f) + '</div>'; }).join('') + '</section>';
+      h += '<section class="n' + nivel + '"><h2>Fórmulas · ' + d.nome + '</h2>' + d.formulas.map(function (f) { return '<div class="bizu" data-a="rev">' + esc(f) + '</div>'; }).join('') + '</section>';
     } else if (sec === 'bizus') {
-      h += '<section><h2>Bizus · ' + d.nome + '</h2>' + d.bizu.map(function (b) { return '<div class="bizu">' + b + '</div>'; }).join('') + '</section>';
+      h += '<section class="n' + nivel + '"><h2>Bizus · ' + d.nome + '</h2>' + d.bizu.map(function (b) { return '<div class="bizu" data-a="rev">' + b + '</div>'; }).join('') + '</section>';
     } else {
-      h += '<section><h2>Como as quatro se ligam</h2><div class="sub">Valores da ' + esc(CASO.nome) + '</div>' +
-        LIGACOES.map(function (l) { return '<div class="lig"><b>' + esc(l[0]) + '</b><span>' + esc(l[1]) + '</span></div>'; }).join('') + '</section>';
+      h += '<section class="n' + nivel + '"><h2>Como as quatro se ligam</h2><div class="sub">Valores da ' + esc(CASO.nome) + '</div>' +
+        LIGACOES.map(function (l) { return '<div class="lig" data-a="rev"><b>' + esc(l[0]) + '</b><span>' + esc(l[1]) + '</span></div>'; }).join('') + '</section>';
     }
+    if (nivel) h += '<div class="dica">Tente lembrar antes de tocar. Toque num item para revelar.</div>';
     return h;
   }
 
@@ -182,7 +183,7 @@
     if (el.hasAttribute('data-t')) { ir(el.getAttribute('data-t')); return; }
     var a = el.getAttribute('data-a'), d = el.getAttribute('data-d');
     if (a === 'rev') { if (nivel) el.classList.toggle('show'); return; }
-    if (a === 'estudar') { demo = d; sec = 'esquema'; nivel = 0; tela = 'estudar'; qz = null; render(); }
+    if (a === 'estudar') { demo = d; sec = 'esquema'; nivel = 2; tela = 'estudar'; qz = null; render(); }
     else if (a === 'sec') { sec = d; render(); }
     else if (a === 'nivel') { nivel = +d; render(); }
     else if (a === 'quizde') { iniciarQuiz(d); tela = 'quiz'; render(); }
