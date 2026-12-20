@@ -210,6 +210,7 @@
       return '<button class="pill' + (k === demo ? ' on' : '') + '" data-a="estudar" data-d="' + k + '">' + rot(k) + (k === DODIA ? '<i> hoje</i>' : '') + '</button>';
     }).join('') + '</div>';
     var secs = [['esquema', 'Esquema'], ['formulas', 'Fórmulas'], ['bizus', 'Bizus'], ['lig', 'Ligações']];
+    if (typeof CADERNO !== 'undefined' && CADERNO[demo]) secs.splice(2, 0, ['caderno', 'Caderno']);
     if (!d.contas) secs.push(['montar', 'Montar']);
     if (sec === 'montar' && d.contas) sec = 'esquema';
     h += '<div class="pills sec">' + secs.map(function (s) {
@@ -237,6 +238,12 @@
       h += '<section class="esq n' + nivel + '"><h2>' + rot(demo) + '</h2><div class="sub">' + esc(d.sub) + '</div>' +
         (d.contas ? '' : '<div class="caso"><b>' + esc(CASO.nome) + '</b> ' + esc(CASO.nota) + '</div>') +
         (d.contas ? tabelaContas(d) : d.tabela ? tabela(d) : linhas(d)) + '</section>';
+    } else if (sec === 'caderno') {
+      var cd = CADERNO[demo] || [];
+      h += '<section class="n' + nivel + '"><h2>Caderno · ' + rot(demo) + '</h2><div class="sub">Seu bizurário completo, linha por linha</div>' + cd.map(function (r) {
+        if (r.h) return '<h3 class="ch">' + esc(r.h) + '</h3>';
+        return '<div class="bizu ci' + (r.i || 0) + '" data-a="rev"><div class="bt">' + esc(r.t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</div></div>';
+      }).join('') + '</section>';
     } else if (sec === 'formulas') {
       h += '<section class="n' + nivel + '"><h2>Fórmulas · ' + rot(demo) + '</h2>' + d.formulas.map(function (f) { return '<div class="bizu" data-a="rev"><div class="bt">' + esc(f) + '</div></div>'; }).join('') + '</section>';
     } else {
