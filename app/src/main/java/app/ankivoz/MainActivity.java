@@ -81,7 +81,39 @@ public class MainActivity extends Activity {
         focusReq = null;
     }
     /* fones e carros Bluetooth demoram a acordar: apos silencio longo, toca mais silencio antes da fala */
-    private double leadSec() { return System.currentTimeMillis() - lastOut > 12000 ? 1.3 : 0.4; }
+    private volatile boolean keepOn = false;
+    private Thread keepTh;
+    /* mantem o canal Bluetooth/carro acordado com ruido inaudivel, para nao cortar o comeco da fala */
+    private void keepAlive(boolean on) {
+        keepOn = on;
+        if (!on) return;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            boolean bt = false;
+            for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) if (isBt(d.getType())) bt = true;
+            if (!bt || (keepTh != null && keepTh.isAlive())) return;
+        } catch (Exception e) { return; }
+        keepTh = new Thread(() -> {
+            AudioTrack k = null;
+            try {
+                k = new AudioTrack.Builder()
+                        .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setBufferSizeInBytes(16000).setTransferMode(AudioTrack.MODE_STREAM).build();
+                k.play();
+                short[] b = new short[1600];
+                java.util.Random rnd = new java.util.Random(7);
+                while (keepOn) {
+                    for (int i = 0; i < b.length; i++) b[i] = (short) (rnd.nextInt(5) - 2);
+                    k.write(b, 0, b.length);
+                }
+            } catch (Throwable e) { }
+            if (k != null) { try { k.stop(); } catch (Exception e) { } try { k.release(); } catch (Exception e) { } }
+        });
+        keepTh.setDaemon(true);
+        keepTh.start();
+    }
+    private double leadSec() { return System.currentTimeMillis() - lastOut > 12000 ? 1.3 : 0.6; }
     private void scoOff() {
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -307,8 +339,9 @@ public class MainActivity extends Activity {
                                 js("__lvl(" + String.format(Locale.US, "%.3f", Math.min(1.0, Math.sqrt(e2 / n) / 32768.0 * 5.0)) + ")");
                             }
                         }
+                        if (my == nGen) { short[] tail = new short[(int) (rate * pitch * 0.6)]; fat.write(tail, 0, tail.length); written += tail.length; }
                         long t0 = System.currentTimeMillis();
-                        long lim = t0 + 1500 + (long) (1000.0 * Math.max(0, written - fat.getPlaybackHeadPosition()) / rate);
+                        long lim = t0 + 2000 + (long) (1000.0 * Math.max(0, written - fat.getPlaybackHeadPosition()) / (rate * pitch));
                         while (my == nGen && fat.getPlaybackHeadPosition() < written && System.currentTimeMillis() < lim) Thread.sleep(30);
                     } catch (Exception e) { }
                 });
@@ -986,7 +1019,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void preloadNeural() {
-            new Thread(() -> { try { loadN(curN()); } catch (Throwable e) { diag("Voz neural nao carregou: " + e.getClass().getSimpleName() + " " + String.valueOf(e.getMessage())); } }).start();
+            new Thread(() -> { try { com.k2fsa.sherpa.onnx.OfflineTts w = loadN(curN()); com.k2fsa.sherpa.onnx.GenerationConfig g0 = new com.k2fsa.sherpa.onnx.GenerationConfig(); g0.setSid(0); g0.setSpeed(1.3f); java.util.HashMap<String, String> e0 = new java.util.HashMap<>(); e0.put("lang", "pt"); g0.setExtra(e0); w.generateWithConfig("Olá.", g0); } catch (Throwable e) { diag("Voz neural nao carregou: " + e.getClass().getSimpleName() + " " + String.valueOf(e.getMessage())); } }).start();
         }
 
         @JavascriptInterface
@@ -1159,7 +1192,7 @@ public class MainActivity extends Activity {
                 try {
                     final int sr = 24000;
                     int lead = (int) (sr * (leadSec() > 1 ? 1.0 : 0.15)), n1 = sr * 13 / 100, n2 = sr * 22 / 100;
-                    short[] pcm = new short[lead + n1 + n2 + sr / 20];
+                    short[] pcm = new short[lead + n1 + n2 + sr / 5];
                     double[] fr = {784.0, 1046.5};
                     for (int i = 0; i < n1 + n2; i++) {
                         int k = i < n1 ? 0 : 1;
@@ -1178,6 +1211,7 @@ public class MainActivity extends Activity {
                     Thread.sleep(pcm.length * 1000L / sr + 120);
                 } catch (Exception e) { }
                 if (tr != null) { try { tr.stop(); } catch (Exception e) { } try { tr.release(); } catch (Exception e) { } }
+                lastOut = System.currentTimeMillis();
                 speaking = false; speechEnd = System.currentTimeMillis(); resumeMicLater();
                 js("__tts(" + id + ")");
             }).start();
@@ -1271,10 +1305,12 @@ public class MainActivity extends Activity {
                     if (!prefs.getBoolean("treino", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     pendGram = "all";
+                    keepAlive(true);
                     routeBt();
                 } else {
                     try { stopService(si); } catch (Exception e) { }
                     unfocus();
+                    keepAlive(false);
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     try {
                         if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
