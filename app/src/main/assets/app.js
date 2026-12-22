@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var BASE = 20804; // 2026-12-17 = DRE. Rodízio: DRE, DVA, DFC
+  var BASE = 20804; // 2026-12-17 = DRE. Rodízio: DRE, DVA, DFC, DMPL
   var INT = [0, 1, 3, 7, 15, 30]; // dias até a próxima revisão, por caixa
   var TODAS = ORDEM.concat(COMPL);
 
@@ -188,9 +188,9 @@
     h += '<section><h2>Revisão espaçada</h2><div class="sub">' + (dev ? dev + (dev === 1 ? ' questão devida hoje' : ' questões devidas hoje') : 'Nenhuma questão devida hoje') +
       (nv ? ' · ' + nv + ' ainda não vistas' : '') + '.</div><div class="btns"><button data-a="quizde" data-d="srs">Começar</button></div></section>';
     h += '<section><h2>Amanhã</h2><div class="sub">' + prox + ' — ' + esc(DEMOS[prox].sub) + '</div></section>';
-    h += '<section><h2>As três, em ordem</h2><div class="pills">' + ORDEM.map(function (k) {
+    h += '<section><h2>As quatro, em ordem</h2><div class="pills">' + ORDEM.map(function (k) {
       return '<button class="pill' + (k === DODIA ? ' on' : '') + '" data-a="estudar" data-d="' + k + '">' + k + '</button>';
-    }).join('') + '</div><div class="sub">Revisão igual ao seu bizurário, sem valores. Em Estudar há também DMPL, Balanço e Contas (extras, com valores).</div></section>';
+    }).join('') + '</div><div class="sub">Revisão igual ao seu bizurário (Esquema visual). Em Estudar há também Balanço e Contas (extras).</div></section>';
     return h;
   }
 
@@ -293,10 +293,10 @@
       var cd = CADERNO[demo] || [], hh = '', abre = false;
       cd.forEach(function (r) {
         if (r.h) { if (abre) hh += '</div>'; hh += '<div class="cbloco"><h3 class="ch">' + esc(r.h) + '</h3>'; abre = true; return; }
-        hh += '<div class="bizu cl ci' + (r.i || 0) + '" data-a="rev"><div class="bt">' + esc(r.t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</div></div>';
+        hh += '<div class="bizu cl ci' + (r.i || 0) + (r.n ? ' nota' : '') + '" data-a="rev"><div class="bt">' + esc(r.t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</div></div>';
       });
       if (abre) hh += '</div>';
-      h += '<section class="n' + nivel + '"><h2>' + rot(demo) + '</h2><div class="sub">Igual ao seu bizurário, sem valores</div>' + hh + '</section>';
+      h += '<section class="n' + nivel + '"><h2>' + rot(demo) + '</h2><div class="sub">Igual ao seu bizurário</div>' + hh + '</section>';
     } else if (sec === 'formulas') {
       h += '<section class="n' + nivel + '"><h2>Fórmulas · ' + rot(demo) + '</h2>' + d.formulas.map(function (f) { return '<div class="bizu" data-a="rev"><div class="bt">' + esc(f) + '</div></div>'; }).join('') + '</section>';
     } else {
