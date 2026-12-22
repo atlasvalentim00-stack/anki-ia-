@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var BASE = 20804; // 2026-12-17 = DRE. Rodízio: DRE, DVA, DFC, DMPL
+  var BASE = 20804; // 2026-12-17 = DRE. Rodízio: DRE, DVA, DFC
   var INT = [0, 1, 3, 7, 15, 30]; // dias até a próxima revisão, por caixa
   var TODAS = ORDEM.concat(COMPL);
 
@@ -17,7 +17,7 @@
   }
   function dnum(s) { var a = s.split('-'); return Math.round(Date.UTC(+a[0], +a[1] - 1, +a[2]) / 864e5); }
   function addD(s, n) { var t = new Date((dnum(s) + n) * 864e5); return t.getUTCFullYear() + '-' + p2(t.getUTCMonth() + 1) + '-' + p2(t.getUTCDate()); }
-  function demoDe(s) { return ORDEM[(((dnum(s) - BASE) % 4) + 4) % 4]; }
+  function demoDe(s) { return ORDEM[(((dnum(s) - BASE) % ORDEM.length) + ORDEM.length) % ORDEM.length]; }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function plain(h) { return String(h).replace(/<[^>]+>/g, ''); }
   function norm(s) { s = plain(s).toLowerCase(); return s.normalize ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : s; }
@@ -91,7 +91,7 @@
     try { if (window.Android) window.Android.agendar(!!S.lem.on, S.lem.h, S.lem.m); } catch (e) {}
     enviarBizus();
   }
-  var ROT = [['p', 'Por quê'], ['e', 'Exemplo'], ['g', 'Pegadinha'], ['f', 'Base']];
+  var ROT = [['p', 'Por quê'], ['g', 'Pegadinha'], ['f', 'Base']];
   function bizCard(k, it, tag, show) {
     var fav = S.fav.indexOf(k) >= 0, det = '';
     ROT.forEach(function (r) { if (it[r[0]]) det += '<div class="det ' + r[0] + '"><i>' + r[1] + '</i> ' + esc(it[r[0]]) + '</div>'; });
@@ -179,7 +179,7 @@
     var h = '<div class="topo"><div><div class="data">' + esc(ext) + '</div><h1>Revisão da Noite</h1></div>' +
       '<div class="chip' + (st ? ' on' : '') + '">' + st + (st === 1 ? ' dia' : ' dias') + '</div></div>';
     h += '<section class="hero"><div class="peq">Hoje é dia de</div><div class="grande">' + d.nome + '</div><div class="sub">' + esc(d.sub) + '</div>' +
-      '<div class="btns"><button class="pri" data-a="estudar" data-d="' + DODIA + '">Revisar o esquema</button>' +
+      '<div class="btns"><button class="pri" data-a="estudar" data-d="' + DODIA + '">Revisar</button>' +
       '<button data-a="quizde" data-d="' + DODIA + '">Fazer o quiz</button></div>' +
       '<button class="conc' + (feitoHoje() ? ' ok' : '') + '" data-a="concluir">' + (feitoHoje() ? '✓ Revisão de hoje concluída' : 'Marcar revisão de hoje como concluída') + '</button></section>';
     var bd = bizuDe(HOJE);
@@ -188,9 +188,9 @@
     h += '<section><h2>Revisão espaçada</h2><div class="sub">' + (dev ? dev + (dev === 1 ? ' questão devida hoje' : ' questões devidas hoje') : 'Nenhuma questão devida hoje') +
       (nv ? ' · ' + nv + ' ainda não vistas' : '') + '.</div><div class="btns"><button data-a="quizde" data-d="srs">Começar</button></div></section>';
     h += '<section><h2>Amanhã</h2><div class="sub">' + prox + ' — ' + esc(DEMOS[prox].sub) + '</div></section>';
-    h += '<section><h2>As quatro, em ordem</h2><div class="pills">' + ORDEM.map(function (k) {
+    h += '<section><h2>As três, em ordem</h2><div class="pills">' + ORDEM.map(function (k) {
       return '<button class="pill' + (k === DODIA ? ' on' : '') + '" data-a="estudar" data-d="' + k + '">' + k + '</button>';
-    }).join('') + '</div><div class="sub">DRE, DVA, DFC e DMPL usam a mesma empresa e os números fecham entre elas. Em Estudar há também o Balanço e a natureza das contas.</div></section>';
+    }).join('') + '</div><div class="sub">Revisão igual ao seu bizurário, sem valores. Em Estudar há também DMPL, Balanço e Contas (extras, com valores).</div></section>';
     return h;
   }
 
@@ -260,8 +260,9 @@
       return '<button class="pill' + (k === demo ? ' on' : '') + '" data-a="estudar" data-d="' + k + '">' + rot(k) + (k === DODIA ? '<i> hoje</i>' : '') + '</button>';
     }).join('') + '</div>';
     var secs = [['esquema', 'Esquema'], ['formulas', 'Fórmulas'], ['bizus', 'Bizus'], ['lig', 'Ligações']];
-    if (typeof CADERNO !== 'undefined' && CADERNO[demo]) secs.splice(2, 0, ['caderno', 'Caderno']);
+    if (CADERNO[demo]) secs = [['caderno', 'Revisão'], ['bizus', 'Bizus']];
     if (!d.contas) secs.push(['montar', 'Montar']);
+    if (CADERNO[demo] && sec !== 'caderno' && sec !== 'bizus' && sec !== 'montar') sec = 'caderno';
     if (sec === 'montar' && d.contas) sec = 'esquema';
     h += '<div class="pills sec">' + secs.map(function (s) {
       return '<button class="pill' + (s[0] === sec ? ' on' : '') + '" data-a="sec" data-d="' + s[0] + '">' + s[1] + '</button>';
@@ -289,11 +290,13 @@
         (d.contas ? '' : '<div class="caso"><b>' + esc(CASO.nome) + '</b> ' + esc(CASO.nota) + '</div>') +
         (d.contas ? tabelaContas(d) : d.tabela ? tabela(d) : linhas(d)) + '</section>';
     } else if (sec === 'caderno') {
-      var cd = CADERNO[demo] || [];
-      h += '<section class="n' + nivel + '"><h2>Caderno · ' + rot(demo) + '</h2><div class="sub">Seu bizurário completo, linha por linha</div>' + cd.map(function (r) {
-        if (r.h) return '<h3 class="ch">' + esc(r.h) + '</h3>';
-        return '<div class="bizu ci' + (r.i || 0) + '" data-a="rev"><div class="bt">' + esc(r.t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</div></div>';
-      }).join('') + '</section>';
+      var cd = CADERNO[demo] || [], hh = '', abre = false;
+      cd.forEach(function (r) {
+        if (r.h) { if (abre) hh += '</div>'; hh += '<div class="cbloco"><h3 class="ch">' + esc(r.h) + '</h3>'; abre = true; return; }
+        hh += '<div class="bizu cl ci' + (r.i || 0) + '" data-a="rev"><div class="bt">' + esc(r.t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</div></div>';
+      });
+      if (abre) hh += '</div>';
+      h += '<section class="n' + nivel + '"><h2>' + rot(demo) + '</h2><div class="sub">Igual ao seu bizurário, sem valores</div>' + hh + '</section>';
     } else if (sec === 'formulas') {
       h += '<section class="n' + nivel + '"><h2>Fórmulas · ' + rot(demo) + '</h2>' + d.formulas.map(function (f) { return '<div class="bizu" data-a="rev"><div class="bt">' + esc(f) + '</div></div>'; }).join('') + '</section>';
     } else {
@@ -417,7 +420,7 @@
     if (a === 'abrir') { tela = d; qz = null; destaque = null; if (d === 'erradas') buscarErradas(); render(); }
     else if (a === 'erupd') { erEstado = ''; buscarErradas(); render(); }
     else if (a === 'ernivel') { erNivel = +d; render(); }
-    else if (a === 'estudar') { demo = d; sec = 'esquema'; nivel = 2; tela = 'estudar'; qz = null; destaque = null; render(); }
+    else if (a === 'estudar') { demo = d; sec = (CADERNO[d] ? 'caderno' : 'esquema'); nivel = 2; tela = 'estudar'; qz = null; destaque = null; render(); }
     else if (a === 'sec') { sec = d; destaque = null; render(); }
     else if (a === 'nivel') { nivel = +d; render(); }
     else if (a === 'bfiltro') { bizFiltro = d; qbusca = ''; destaque = null; render(); }

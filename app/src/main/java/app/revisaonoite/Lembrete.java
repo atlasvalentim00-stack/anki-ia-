@@ -45,8 +45,8 @@ public class Lembrete {
     static String demoDeHoje() {
         long agora = System.currentTimeMillis();
         long dia = (agora + TimeZone.getTimeZone("America/Sao_Paulo").getOffset(agora)) / 86400000L;
-        String[] o = {"DRE", "DVA", "DFC", "DMPL"};
-        return o[(int) (((dia - 20804) % 4 + 4) % 4)];
+        String[] o = {"DRE", "DVA", "DFC"};
+        return o[(int) (((dia - 20804) % 3 + 3) % 3)];
     }
 
     public static void salvarBizus(Context c, String json) {

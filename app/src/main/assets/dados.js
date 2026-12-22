@@ -222,8 +222,8 @@ CT: {
 }
 };
 
-var ORDEM = ['DRE', 'DVA', 'DFC', 'DMPL'];
-var COMPL = ['BP', 'CT'];
+var ORDEM = ['DRE', 'DVA', 'DFC'];
+var COMPL = ['DMPL', 'BP', 'CT'];
 
 var LIGACOES = [
   ['Lucro líquido 170.000', 'DRE (última linha) → DFC (ponto de partida do indireto) → DMPL (coluna de lucros acumulados) → DVA (capital próprio: dividendos 60.000 + retido 110.000).'],
