@@ -170,6 +170,129 @@
     return h;
   }
 
+  // ---------- PASSOS: cartões gerados do bizurário, repetição espaçada ao estilo Anki ----------
+  var PASSOS = null, ps = null;
+  S.cards = S.cards || {}; S.cn = S.cn || { d: '', n: 0 };
+  var NOVOS_DIA = 15;
+  function hash(t) { var h = 5381; for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+  function linhasHtml(g) {
+    var h = '<div class="pl">' + md(g.t) + '</div>';
+    g.c.forEach(function (r) { h += '<div class="pl pi' + Math.min(r.i || 1, 3) + (r.n ? ' nota' : '') + '">' + md(r.t) + '</div>'; });
+    return h;
+  }
+
+  function listaDemo(dn, aberta) {
+    var L = CADERNO[dn]; if (!L) return '';
+    var h = '<details class="ldemo"' + (aberta ? ' open' : '') + '><summary>Lista da ' + rot(dn) + '</summary>';
+    L.forEach(function (r) {
+      if (r.h) h += '<div class="ch">' + esc(r.h) + '</div>';
+      else h += '<div class="pl pi' + Math.min(r.i || 0, 3) + (r.n ? ' nota' : '') + '">' + md(r.t) + '</div>';
+    });
+    return h + '</details>';
+  }
+  function gerarPassos() {
+    if (PASSOS) return PASSOS;
+    var out = [];
+    ORDEM.forEach(function (dn) {
+      var blocos = [], cur = null;
+      (CADERNO[dn] || []).forEach(function (r) {
+        if (r.h) { cur = { t: r.h, g: [] }; blocos.push(cur); return; }
+        if (!cur) { cur = { t: rot(dn), g: [] }; blocos.push(cur); }
+        if (/^▼/.test(r.t)) return;
+        if (r.i || (r.n && cur.g.length)) { if (cur.g.length) cur.g[cur.g.length - 1].c.push(r); else cur.g.push({ t: r.t, n: r.n, c: [] }); }
+        else cur.g.push({ t: r.t, n: r.n, c: [] });
+      });
+      blocos.forEach(function (b) {
+        var G = b.g; if (!G.length || /^(DVA|DFC \(indireto\)|DMPL)$/.test(b.t)) return;
+        var tit = rot(dn) + ' · ' + b.t;
+        function add(f, q, v, chave) { out.push({ id: dn + '|' + hash(tit + chave), d: dn, tit: tit, f: f, q: q, v: v }); }
+        if (/pegadinha|bizu/i.test(b.t) && G.length > 1) {
+          G.forEach(function (g) {
+            var pal = g.t.replace(/\*\*/g, '').split(/\s+/);
+            add('<div class="pl">' + esc(pal.slice(0, 6).join(' ')) + (pal.length > 6 ? ' …' : '') + '</div>', 'Complete a pegadinha', linhasHtml(g), g.t);
+          });
+          return;
+        }
+        if (G.length >= 3) {
+          for (var k = 1; k < G.length; k++) {
+            var ini = Math.max(0, k - 3), f = (ini > 0 ? '<div class="pl mute">… (passos anteriores)</div>' : '');
+            for (var j = ini; j < k; j++) f += '<div class="pl">' + md(G[j].t) + '</div>';
+            add(f, 'Qual é o próximo passo? (' + (k + 1) + ' de ' + G.length + ')', linhasHtml(G[k]), 's' + k + G[k].t);
+          }
+        } else {
+          var tudo = ''; G.forEach(function (g) { tudo += linhasHtml(g); });
+          add('<div class="pl mute">Recite este trecho de memória</div>', 'Trecho completo', tudo, 'tudo' + G[0].t);
+        }
+        G.forEach(function (g) {
+          var cs = g.c.filter(function (r) { return !r.n; });
+          if (cs.length >= 2) add('<div class="pl">' + md(g.t) + '</div>', 'Liste os itens', g.c.map(function (r) { return '<div class="pl pi' + Math.min(r.i || 1, 3) + (r.n ? ' nota' : '') + '">' + md(r.t) + '</div>'; }).join(''), 'c' + g.t);
+        });
+      });
+    });
+    PASSOS = out; return out;
+  }
+  function contaPassos(dn) {
+    var all = gerarPassos().filter(function (c) { return !dn || c.d === dn; }), dev = 0, nov = 0;
+    all.forEach(function (c) { var x = S.cards[c.id]; if (!x) nov++; else if (x.due <= HOJE) dev++; });
+    var usados = S.cn.d === HOJE ? S.cn.n : 0;
+    return { dev: dev, nov: nov, novHoje: Math.max(0, Math.min(nov, NOVOS_DIA - usados)), total: all.length };
+  }
+  function proxIv(x, q) {
+    var iv = x ? x.iv : 0, ef = x ? x.ef : 2.5, n;
+    if (q === 0) return 0;
+    if (q === 1) n = iv < 1 ? 1 : Math.max(iv + 1, Math.round(iv * 1.2));
+    else if (q === 2) n = iv < 1 ? 1 : iv === 1 ? 3 : Math.round(iv * ef);
+    else n = iv < 1 ? 4 : Math.round(iv * ef * 1.3) + 1;
+    return n;
+  }
+  function rotuloIv(n) { return n === 0 ? 'hoje' : n === 1 ? '1 dia' : n < 30 ? n + ' dias' : Math.round(n / 30) + ' mes.'; }
+  function iniciarPassos(dn) {
+    var all = gerarPassos().filter(function (c) { return !dn || c.d === dn; });
+    var dev = shuffle(all.filter(function (c) { return S.cards[c.id] && S.cards[c.id].due <= HOJE; }));
+    var usados = S.cn.d === HOJE ? S.cn.n : 0;
+    var nov = all.filter(function (c) { return !S.cards[c.id]; }).slice(0, Math.max(0, NOVOS_DIA - usados));
+    ps = { dn: dn, fila: dev.concat(nov), mostrar: false, feitos: 0, esq: 0 };
+  }
+  function avaliar(q) {
+    if (!ps || !ps.fila.length) return;
+    var c = ps.fila.shift(), x = S.cards[c.id], novo = !x;
+    x = x || { iv: 0, ef: 2.5, lp: 0, due: HOJE };
+    if (novo) { if (S.cn.d !== HOJE) S.cn = { d: HOJE, n: 0 }; S.cn.n++; }
+    var n = proxIv(x, q);
+    if (q === 0) { x.lp++; x.ef = Math.max(1.3, x.ef - 0.2); x.iv = 0; x.due = HOJE; ps.fila.push(c); ps.esq++; }
+    else { x.iv = n; x.due = addD(HOJE, n); if (q === 1) x.ef = Math.max(1.3, x.ef - 0.15); if (q === 3) x.ef += 0.15; ps.feitos++; }
+    S.cards[c.id] = x; sv(); ps.mostrar = false;
+  }
+  function vPassos() {
+    var h = '<div class="topo"><div><div class="data">Repetição espaçada</div><h1>Passos</h1></div></div>';
+    if (!ps) {
+      h += '<div class="sub">Cada passo das demonstrações vira um cartão, como no Anki. Marque o quanto você lembrou e o app agenda a próxima revisão.</div>';
+      var tot = contaPassos('');
+      h += '<button class="bigbtn" data-a="pstart" data-d=""><span class="bt1">Todas</span><span class="bt2">' + tot.dev + ' para rever · ' + tot.novHoje + ' novos hoje · ' + tot.total + ' cartões</span></button>';
+      h += '<section><h2>Por demonstração</h2>' + ORDEM.map(function (dn) {
+        var c = contaPassos(dn);
+        return '<div class="pstr"><div><b>' + rot(dn) + '</b><div class="sub">' + c.dev + ' para rever · ' + c.novHoje + ' novos · ' + c.total + ' cartões</div></div><button class="pill" data-a="pstart" data-d="' + dn + '">Estudar</button></div>';
+      }).join('') + '</section>';
+      return h;
+    }
+    if (!ps.fila.length) {
+      return h + '<section class="hero"><div class="peq">Sessão concluída</div><div class="grande">' + ps.feitos + '</div><div class="sub">cartões revisados' + (ps.esq ? ' · ' + ps.esq + ' esquecidos (voltaram e foram refeitos)' : '') + '</div><div class="btns"><button class="pri" data-a="pend">Voltar</button></div></section>';
+    }
+    var c = ps.fila[0], x = S.cards[c.id];
+    h += '<div class="sub">Restam ' + ps.fila.length + ' · ' + esc(c.tit) + '</div><section class="pcard"><div class="pq">' + esc(c.q) + '</div>' + c.f;
+    if (!ps.mostrar) {
+      h += '</section><div class="btns"><button class="pri" data-a="pshow">Mostrar resposta</button></div>';
+    } else {
+      h += '<div class="psep"></div><div class="pback">' + c.v + '</div>' + listaDemo(c.d, false) + '</section><div class="pbtns">' +
+        [['Esqueci', 0, 'nao'], ['Difícil', 1, ''], ['Bom', 2, ''], ['Fácil', 3, 'sim']].map(function (b) {
+          return '<button class="' + b[2] + '" data-a="prate" data-d="' + b[1] + '"><b>' + b[0] + '</b><small>' + rotuloIv(proxIv(x, b[1])) + '</small></button>';
+        }).join('') + '</div>';
+    }
+    h += '<div class="btns"><button data-a="pend">Encerrar</button></div>';
+    return h;
+  }
+
   // ---------- HOJE ----------
   function vHoje() {
     var d = DEMOS[DODIA], prox = demoDe(addD(HOJE, 1)), st = streak(), dev = devidas().length, nv = novas().length;
@@ -185,6 +308,9 @@
     var bd = bizuDe(HOJE);
     h += '<section class="n2"><h2>Bizu do dia · ' + rot(bd.dn) + '</h2>' + bizCard(bd.k, bd.it, '', false) +
       '<div class="btns"><button data-a="abrirbizu" data-d="' + bd.k + '">Abrir nos bizus</button></div></section>';
+    var cp = contaPassos('');
+    h += QUADRO;
+    h += '<section><h2>Passos do bizurário</h2><div class="sub">' + cp.dev + ' para rever · ' + cp.novHoje + ' novos hoje</div><div class="btns"><button class="pri" data-a="pstart" data-d="" data-go="1">Começar</button></div></section>';
     h += '<section><h2>Revisão espaçada</h2><div class="sub">' + (dev ? dev + (dev === 1 ? ' questão devida hoje' : ' questões devidas hoje') : 'Nenhuma questão devida hoje') +
       (nv ? ' · ' + nv + ' ainda não vistas' : '') + '.</div><div class="btns"><button data-a="quizde" data-d="srs">Começar</button></div></section>';
     h += '<section><h2>Amanhã</h2><div class="sub">' + prox + ' — ' + esc(DEMOS[prox].sub) + '</div></section>';
@@ -254,19 +380,21 @@
     return h + '</section>';
   }
   // mantém os itens "pool" restantes embaralhados mas por índice: usamos pos como índice correto
+  var QUADRO = '<section><h2>Quadro geral</h2><div class="sub">Lei 6.404 × CPC 26: quais demonstrações cada norma exige.</div><img class="quadro" src="quadro.jpg" alt="Lei 6.404 e CPC 26"></section>';
   function vEstudar() {
     var d = DEMOS[demo];
     var h = '<div class="topo"><h1>Estudar</h1></div><div class="pills">' + TODAS.map(function (k) {
       return '<button class="pill' + (k === demo ? ' on' : '') + '" data-a="estudar" data-d="' + k + '">' + rot(k) + (k === DODIA ? '<i> hoje</i>' : '') + '</button>';
     }).join('') + '</div>';
     var secs = [['esquema', 'Esquema'], ['formulas', 'Fórmulas'], ['bizus', 'Bizus'], ['lig', 'Ligações']];
-    if (CADERNO[demo]) secs = [['caderno', 'Revisão'], ['bizus', 'Bizus']];
+    if (CADERNO[demo]) secs = [['caderno', 'Revisão'], ['quadro', 'Quadro'], ['bizus', 'Bizus']];
     if (!d.contas) secs.push(['montar', 'Montar']);
-    if (CADERNO[demo] && sec !== 'caderno' && sec !== 'bizus' && sec !== 'montar') sec = 'caderno';
+    if (CADERNO[demo] && sec !== 'caderno' && sec !== 'quadro' && sec !== 'bizus' && sec !== 'montar') sec = 'caderno';
     if (sec === 'montar' && d.contas) sec = 'esquema';
     h += '<div class="pills sec">' + secs.map(function (s) {
       return '<button class="pill' + (s[0] === sec ? ' on' : '') + '" data-a="sec" data-d="' + s[0] + '">' + s[1] + '</button>';
     }).join('') + '</div>';
+    if (sec === 'quadro') return h + QUADRO;
     if (sec === 'montar') {
       if (!mt || mt.demo !== demo) iniciarMontar('estr');
       return h + vMontar(d);
@@ -342,7 +470,7 @@
       var acertou = (qz.resp === q.r), r = S.srs[q.id];
       h += '<div class="fb ' + (acertou ? 'sim' : 'nao') + '"><b>' + (acertou ? 'Acertou.' : 'Errou.') + '</b> O item está ' + (q.r ? 'CERTO' : 'ERRADO') + '.<br>' + esc(q.e) +
         '<br><span class="prox">' + (acertou ? 'Volta em ' + INT[r.b] + (INT[r.b] === 1 ? ' dia.' : ' dias.') : 'Volta na próxima rodada.') + '</span></div>' +
-        '<div class="btns"><button class="pri" data-a="prox">' + (qz.i + 1 >= qz.lista.length ? 'Ver resultado' : 'Próxima') + '</button></div>';
+        '<div class="btns"><button class="pri" data-a="prox">' + (qz.i + 1 >= qz.lista.length ? 'Ver resultado' : 'Próxima') + '</button></div>' + listaDemo(q.d, true);
     }
     return h + '</section>';
   }
@@ -382,7 +510,7 @@
   }
 
   function render() {
-    var v = tela === 'inicio' ? vInicio() : tela === 'erradas' ? vErradas() : tela === 'hoje' ? vHoje() : tela === 'estudar' ? vEstudar() : tela === 'quiz' ? vQuiz() : vProg();
+    var v = tela === 'passos' ? vPassos() : tela === 'inicio' ? vInicio() : tela === 'erradas' ? vErradas() : tela === 'hoje' ? vHoje() : tela === 'estudar' ? vEstudar() : tela === 'quiz' ? vQuiz() : vProg();
     $('main').innerHTML = v;
     if (destaque && tela === 'estudar' && sec === 'bizus') {
       var el = $('bz_' + destaque.replace(':', '_')); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
@@ -417,7 +545,11 @@
       if (bizFiltro === 'fav' && i >= 0 && !qbusca.trim()) $('bizlist').innerHTML = listaBizus();
       return;
     }
-    if (a === 'abrir') { tela = d; qz = null; destaque = null; if (d === 'erradas') buscarErradas(); render(); }
+    if (a === 'pstart') { tela = 'passos'; iniciarPassos(d); render(); }
+    else if (a === 'pshow') { if (ps) ps.mostrar = true; render(); }
+    else if (a === 'prate') { avaliar(+d); render(); }
+    else if (a === 'pend') { ps = null; render(); }
+    else if (a === 'abrir') { tela = d; qz = null; destaque = null; if (d === 'erradas') buscarErradas(); render(); }
     else if (a === 'erupd') { erEstado = ''; buscarErradas(); render(); }
     else if (a === 'ernivel') { erNivel = +d; render(); }
     else if (a === 'estudar') { demo = d; sec = (CADERNO[d] ? 'caderno' : 'esquema'); nivel = 2; tela = 'estudar'; qz = null; destaque = null; render(); }
@@ -483,6 +615,7 @@
   // Botão voltar do Android: devolve true se tratou
   window.__voltar = function () {
     if (tela === 'quiz' && qz) { qz = null; render(); return true; }
+    if (tela === 'passos' && ps) { ps = null; render(); return true; }
     if (tela === 'erradas') { tela = 'inicio'; render(); return true; }
     if (tela === 'hoje') { tela = 'inicio'; render(); return true; }
     if (tela !== 'inicio') { ir('hoje'); return true; }

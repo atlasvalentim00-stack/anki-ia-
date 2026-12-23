@@ -1073,71 +1073,109 @@ var CADERNO = {
 "t": "**LLA** = LL − Res. Legal − Res. Contingência − Res. Lucros a Realizar + Reversões"
 },
 {
-"t": "**Dividendo obrigatório** = 25% × LLA"
+"t": "**Dividendo obrigatório omisso = 50% × LLA**"
 },
 {
-"t": "Estatuto OMISSO → **50%** × LLA"
+"t": "Dividendos **adicionais** NÃO diminuem o PL"
 },
 {
-"h": "QUESTÃO: Green S.A. (PL inicial 1.287.600)"
+"t": "Somar ao lucro líquido a **Reversão da Reserva de Contingência**"
 },
 {
-"t": "**① Emissão de 1.000 ações** (nominal 200 · pago 220)"
-},
-{
-"t": "D Bancos 220.000 (↑ Ativo) · C Capital Social 200.000 (↑ PL) · C Reserva de Capital 20.000 (↑ PL)",
-"i": 1
-},
-{
-"t": "Conclusão: aumento de R$ 220 mil no PL",
+"t": "⚠ MUITA ATENÇÃO: o valor da reversão é somado para o cálculo dos 50% de dividendos, mas NÃO some antes de calcular os 5% da Reserva Legal",
 "i": 1,
 "n": 1
 },
 {
-"t": "**② Reversão da Res. de Contingência**"
+"h": "PASSO A PASSO (com lançamentos)"
 },
 {
-"t": "D Res. Contingência 150.000 (↓ PL) · C Lucros Acumulados 150.000 (↑ PL)",
+"t": "**1. PL** (saldo inicial)"
+},
+{
+"t": "**2. + Emissão de ações** (valor TOTAL pago, com ágio se houver)"
+},
+{
+"t": "D - Caixa",
 "i": 1
 },
 {
-"t": "Conclusão: não varia o PL (PERMUTATIVO)",
+"t": "C - Capital Social (↑ PL)",
+"i": 1
+},
+{
+"t": "C - Reserva de Capital (↑ PL)",
+"i": 1
+},
+{
+"t": "o PL aumenta no valor total pago (capital + ágio)",
 "i": 1,
 "n": 1
 },
 {
-"t": "**③ Lucro 250.000**"
+"t": "**3. + LLE** (Lucro Líquido do Exercício)"
 },
 {
-"t": "D A.R.E. (Apuração do Resultado do Exercício) · C Lucros Acumulados 250.000 (↑ PL)",
+"t": "D - A.R.E. (Apuração do Resultado do Exercício)",
 "i": 1
 },
 {
-"t": "Conclusão: aumento de R$ 250 mil no PL",
+"t": "C - Lucros Acumulados (↑ PL)",
+"i": 1
+},
+{
+"t": "aumenta o PL",
 "i": 1,
 "n": 1
 },
 {
-"t": "**③ Destinação:** Res. Legal 5% = 12.500 · Res. Expansão 15% = 37.500"
+"t": "**↳ Destinação do lucro**"
 },
 {
-"t": "D Lucros Acumulados 50.000 (↓ PL) · C Res. Legal 12.500 · C Res. Expansão 37.500 (↑ PL)",
+"t": "D - Lucros Acumulados (↓ PL)",
 "i": 1
 },
 {
-"t": "Conclusão: não afeta o PL (permutativo)",
+"t": "C - Reserva Legal (↑ PL)",
+"i": 1
+},
+{
+"t": "C - Reserva de Expansão (↑ PL)",
+"i": 1
+},
+{
+"t": "não afeta o PL (permutativo)",
 "i": 1,
 "n": 1
 },
 {
-"t": "**④ Dividendo mínimo obrigatório** (estatuto omisso = 50%)"
+"t": "**↳ Reversão da Reserva de Contingência**"
 },
 {
-"t": "LLA = 250.000 − 12.500 + 150.000 = **387.500** · Dividendo = 50% × 387.500 = **193.750**",
+"t": "D - Reserva de Contingência (↓ PL)",
 "i": 1
 },
 {
-"t": "D Lucros Acumulados 193.750 · C Dividendos a Pagar 193.750 → **PL −193.750**",
+"t": "C - Lucros Acumulados (↑ PL)",
+"i": 1
+},
+{
+"t": "não varia o PL (permutativo)",
+"i": 1,
+"n": 1
+},
+{
+"t": "**4. + Integralização** (aumento de capital)"
+},
+{
+"t": "**5. − Dividendos obrigatórios** (calculados acima)"
+},
+{
+"t": "D - Lucros Acumulados (↓ PL)",
+"i": 1
+},
+{
+"t": "C - Dividendos a Pagar",
 "i": 1
 },
 {
@@ -1146,31 +1184,55 @@ var CADERNO = {
 "n": 1
 },
 {
-"h": "Quadro (Capital · Res. Cap. · Res. Legal · Res. Cont. · Res. Exp. · Lucros Ac. · Total)"
+"t": "**6. − Ações adquiridas** (tesouraria)"
 },
 {
-"t": "Saldo 01/12: 840.000 · – · 117.600 · 150.000 · 180.000 · – · 1.287.600"
+"t": "**7. + Ações vendidas**"
 },
 {
-"t": "① Emissão: +200.000 · +20.000 · total +220.000"
+"t": "**= RESULTADO DMPL (PL final)**"
 },
 {
-"t": "② Reversão: Res. Cont. −150.000 · Lucros Ac. +150.000 · total 0"
+"t": "PL + Emissão + LLE + Integralização − Dividendos − Ações adquiridas + Ações vendidas"
 },
 {
-"t": "③ Lucro: Lucros Ac. +250.000 · total +250.000"
+"h": "OBS: fatos que NÃO alteram o PL (permutativos)"
 },
 {
-"t": "③ Destin.: Res. Legal +12.500 · Res. Exp. +37.500 · Lucros Ac. −50.000 · total 0"
+"t": "**Aumento de Capital com Reservas ou Lucros:** transferência interna (reservas/lucros acumulados → Capital Social); efeito só contábil"
 },
 {
-"t": "④ Dividendo: Lucros Ac. −193.750 · total −193.750"
+"t": "**Constituição de Reservas:** parte do lucro líquido vai para reservas (Legal, Estatutária...): reduz Lucros Acumulados e aumenta a Reserva no mesmo valor"
 },
 {
-"t": "Saldo 31/12: 1.040.000 · 20.000 · 130.100 · 0 · 217.500 · 156.250 · 1.563.850"
+"t": "**Reversões de Reservas:** o saldo da reserva retorna para Lucros ou Prejuízos Acumulados"
 },
 {
-"t": "**PL = 1.287.600 + 220.000 + 250.000 − 193.750 = 1.563.850 (D)**"
+"t": "**Compensação de Prejuízos com Reservas:** reservas absorvem prejuízos acumulados; alteração qualitativa, \"limpa\" a conta de prejuízos"
+},
+{
+"h": "Lei 6.404 × CPC 26: quais demonstrações"
+},
+{
+"t": "**Lei 6.404 e CPC 26 (os dois):** BP, DFC, DRE, DVA"
+},
+{
+"t": "DFC: Cia. A: todas · Cia. F: PL > R$ 2 mi",
+"i": 1
+},
+{
+"t": "DRE: mostra Lucro por Ação",
+"i": 1
+},
+{
+"t": "Dica: DVAberta (a DVA é para companhia aberta)",
+"i": 1
+},
+{
+"t": "**Só Lei 6.404:** DLPA (Dividendo por Ação), faz parte do DMPL"
+},
+{
+"t": "**Só CPC 26:** DMPL e DRA (separada da DRE)"
 }
 ]
 };

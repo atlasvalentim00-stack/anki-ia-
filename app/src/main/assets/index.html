@@ -98,7 +98,7 @@ tr.tt td{background:var(--card2);font-weight:700}
 .sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:var(--card2);border:1px solid var(--line);border-radius:28px;transition:.2s}
 .sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:var(--mute);border-radius:50%;transition:.2s}
 .sw input:checked+span{background:var(--gold);border-color:var(--gold)}.sw input:checked+span:before{transform:translateX(20px);background:#0f1320}
-nav{position:fixed;left:0;right:0;bottom:0;height:64px;display:grid;grid-template-columns:repeat(4,1fr);background:#0b0e19;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;height:64px;display:grid;grid-template-columns:repeat(5,1fr);background:#0b0e19;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;border:0;border-radius:0;color:var(--mute);font-size:11px;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 0}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--gold)}
@@ -106,12 +106,16 @@ nav button.on{color:var(--gold)}
 .sem-nav nav{display:none}.sem-nav #main{bottom:0}.bigbtn{display:block;width:100%;text-align:left;background:linear-gradient(160deg,#1c2340,#151a2e);border:1px solid var(--line);border-radius:18px;padding:26px 22px;margin:18px 0;color:var(--ink)}.bigbtn .bt1{display:block;font-family:Georgia,serif;font-size:1.7rem;color:var(--gold)}.bigbtn .bt2{display:block;font-size:.9rem;color:var(--mute);margin-top:6px}.ermeta{font:13px/1.4 system-ui,sans-serif;color:var(--mute);margin-bottom:6px}.ermeta b{color:var(--gold);font-size:1.1rem;margin-right:4px}.ermeta .chip{margin-left:6px;padding:1px 8px}
 .cbloco{border-top:1px solid var(--line);padding:4px 0 8px}.cbloco:first-of-type{border-top:0}.bizu.cl{border-left:0;padding:3px 0 3px 16px;margin:0;position:relative}.bizu.cl::before{content:"•";position:absolute;left:2px;color:var(--gold)}.bizu.cl.ci1{margin-left:20px}.bizu.cl.ci2{margin-left:40px}.bizu.cl .bt{font-size:1.02rem;line-height:1.5}
 .bizu.cl.nota .bt{color:#e49a8f;font-style:italic;font-size:.96rem}.bizu.cl.nota::before{color:#e49a8f}
+.pl{padding:3px 0;line-height:1.5}.pl.mute{color:var(--mute);font-style:italic}.pi1{margin-left:16px;font-size:.97rem}.pi2{margin-left:32px;font-size:.95rem}.pi3{margin-left:48px;font-size:.93rem}.pl.nota{color:#e49a8f;font-style:italic}.pcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:12px 0}.pq{font:600 .8rem system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin-bottom:10px}.psep{border-top:1px dashed var(--line);margin:14px 0}.pback{border-left:2px solid var(--gold);padding-left:12px}.pbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.pbtns button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink)}.pbtns button small{color:var(--mute);font-size:.7rem}.pbtns button.nao{border-color:#a8544a}.pbtns button.sim{border-color:#4f8f66}.pstr{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ldemo{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}.ldemo summary{color:var(--gold);cursor:pointer;font-weight:600;margin-bottom:8px}.ldemo .pi0{margin-left:0}.ldemo .ch{margin-top:12px}
+.quadro{width:100%;border-radius:12px;margin-top:10px;background:#fff}
 </style></head>
 <body>
 <div id="main"></div>
 <nav>
  <button data-t="hoje"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>Hoje</button>
  <button data-t="estudar"><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/></svg>Estudar</button>
+ <button data-t="passos"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="13" height="12" rx="2"/><path d="M8 3h11a1 1 0 0 1 1 1v11"/></svg>Passos</button>
  <button data-t="quiz"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>Quiz</button>
  <button data-t="prog"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>Progresso</button>
 </nav>
